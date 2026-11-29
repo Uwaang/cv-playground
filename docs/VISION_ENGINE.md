@@ -69,8 +69,9 @@ video and photo. These increase native compile time and binary size.
 
 The app does not bundle, download, share or upload model weights. Choose a
 compatible local raw YOLO ONNX model (without baked-in NMS); the file is staged
-in the app's temporary directory (128 MB limit). CPU inference first resizes
-grayscale input to 640x640 BGR and parses common YOLO box tensors.
+in the app's temporary directory (128 MB limit). CPU inference now passes real RGB888 pixels through a separate color C ABI,
+converts to BGR for OpenCV and resizes to 640x640. Detections are drawn as
+color overlays and returned as RGB888. All other operations stay grayscale.
 Other shapes, segmentation masks and model-specific preprocessing are not
 supported. COCO labels are correct only for COCO-trained models. Verify
 licenses for any third-party weights: Ultralytics YOLO models can be subject
