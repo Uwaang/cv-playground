@@ -14,12 +14,9 @@ Uint8List toRgb888(img.Image image) {
       final r = maximum > 0 ? pixel.r.toDouble() / maximum : 0.0;
       final g = maximum > 0 ? pixel.g.toDouble() / maximum : 0.0;
       final b = maximum > 0 ? pixel.b.toDouble() / maximum : 0.0;
-      rgb[offset] =
-          (r * 255 * alpha + 255 * (1 - alpha)).round().clamp(0, 255);
-      rgb[offset + 1] =
-          (g * 255 * alpha + 255 * (1 - alpha)).round().clamp(0, 255);
-      rgb[offset + 2] =
-          (b * 255 * alpha + 255 * (1 - alpha)).round().clamp(0, 255);
+      rgb[offset] = (r * 255 * alpha + 255 * (1 - alpha)).round().clamp(0, 255);
+      rgb[offset + 1] = (g * 255 * alpha + 255 * (1 - alpha)).round().clamp(0, 255);
+      rgb[offset + 2] = (b * 255 * alpha + 255 * (1 - alpha)).round().clamp(0, 255);
     }
   }
   return rgb;
