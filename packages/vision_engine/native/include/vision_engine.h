@@ -41,6 +41,14 @@ VISION_ENGINE_API int32_t vision_engine_process_gray(
     int32_t operation, double parameter_a, double parameter_b,
     const char* model_path, char* metadata, int32_t metadata_capacity);
 
+// YOLO-only RGB888 input and output. Strides count bytes (minimum width*3).
+// The local ONNX model is supplied by the caller; no weights are bundled.
+VISION_ENGINE_API int32_t vision_engine_detect_yolo_rgb(
+    const uint8_t* rgb, int32_t width, int32_t height, int32_t rgb_stride,
+    uint8_t* output_rgb, int32_t output_stride,
+    double confidence_percent, double nms_percent,
+    const char* model_path, char* metadata, int32_t metadata_capacity);
+
 #ifdef __cplusplus
 }
 #endif
