@@ -1,0 +1,22 @@
+name: Temporary formatter cascade test
+on:
+  push:
+    branches: [feat/opencv-playground-suite]
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - run: |
+          dart format --output=write test/features/vision_demo/vision_pixels_test.dart
+          echo '=== CANONICAL PATCH START ==='
+          git diff -- test/features/vision_demo/vision_pixels_test.dart
+          echo '=== CANONICAL PATCH END ==='
