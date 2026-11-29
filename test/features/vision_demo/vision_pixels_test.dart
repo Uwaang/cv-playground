@@ -11,8 +11,7 @@ void main() {
   });
 
   test('fully transparent pixel composites onto white', () {
-    final image = img.Image(width: 1, height: 1, numChannels: 4)
-      ..setPixelRgba(0, 0, 12, 34, 56, 0);
+    final image = img.Image(width: 1, height: 1, numChannels: 4)..setPixelRgba(0, 0, 12, 34, 56, 0);
     expect(toRgb888(image), [255, 255, 255]);
   });
 }
