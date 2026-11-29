@@ -56,6 +56,13 @@ int main() {
       return 60 + op;
     }
   }
+  // Color YOLO C ABI is linked; missing model paths fail safely.
+  std::vector<uint8_t> rgb(width * height * 3, 127);
+  std::vector<uint8_t> rgb_result(rgb.size(), 0);
+  if (vision_engine_detect_yolo_rgb(
+          rgb.data(), width, height, width * 3, rgb_result.data(), width * 3,
+          40, 45, nullptr, metadata, sizeof(metadata)) != -1) return 98;
+
   if (vision_engine_process_gray(
           input.data(), width, height, width, nullptr, 0,
           output.data(), width, 24, 0, 0, nullptr,
