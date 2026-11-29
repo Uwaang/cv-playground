@@ -196,3 +196,92 @@ VisionNativeResult processGray(
     calloc.free(input);
   }
 }
+
+@Native<
+  Int32 Function(
+    Pointer<Uint8>,
+    Int32,
+    Int32,
+    Int32,
+    Pointer<Uint8>,
+    Int32,
+    Double,
+    Double,
+    Pointer<Utf8>,
+    Pointer<Uint8>,
+    Int32,
+  )
+>(symbol: 'vision_engine_detect_yolo_rgb')
+external int _detectYoloRgb(
+  Pointer<Uint8> input,
+  int width,
+  int height,
+  int inputStride,
+  Pointer<Uint8> output,
+  int outputStride,
+  double confidence,
+  double nms,
+  Pointer<Utf8> modelPath,
+  Pointer<Uint8> metadata,
+  int metadataCapacity,
+);
+
+/// Full-color RGB888 YOLO inference and annotated RGB888 output.
+/// Grayscale operations continue to use processGray().
+VisionNativeResult detectYoloRgb(
+  Uint8List rgb, {
+  required int width,
+  required int height,
+  required double confidence,
+  required double nms,
+  required String modelPath,
+}) {
+  if (width <= 0 ||
+      height <= 0 ||
+      width > 4096 ||
+      height > 4096 ||
+      rgb.length != width * height * 3 ||
+      !confidence.isFinite ||
+      !nms.isFinite ||
+      modelPath.isEmpty) {
+    throw ArgumentError('Invalid RGB888 input, model path or YOLO parameters.');
+  }
+  final input = calloc<Uint8>(rgb.length);
+  final output = calloc<Uint8>(rgb.length);
+  final model = modelPath.toNativeUtf8();
+  const metadataCapacity = 2048;
+  final metadata = calloc<Uint8>(metadataCapacity);
+  try {
+    input.asTypedList(rgb.length).setAll(0, rgb);
+    final status = _detectYoloRgb(
+      input,
+      width,
+      height,
+      width * 3,
+      output,
+      width * 3,
+      confidence,
+      nms,
+      model,
+      metadata,
+      metadataCapacity,
+    );
+    if (status != 0) {
+      if (status == -4) {
+        throw StateError(
+          'Unsupported ONNX output shape. Use raw YOLOv8/YOLO11 detection output.',
+        );
+      }
+      throw StateError('OpenCV RGB YOLO inference failed (native error $status).');
+    }
+    return VisionNativeResult(
+      pixels: Uint8List.fromList(output.asTypedList(rgb.length)),
+      metadata: metadata.cast<Utf8>().toDartString(),
+    );
+  } finally {
+    calloc.free(metadata);
+    calloc.free(model);
+    calloc.free(output);
+    calloc.free(input);
+  }
+}
