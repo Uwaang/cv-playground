@@ -11,7 +11,7 @@ Use `project_setup/` to customize a new application from this starter. This proj
 The tool owns the generated icon and splash files. After changing native identity or resources, run `make gen`, `make analyze` and the platform builds relevant to your app.
 
 ## Private signing and distribution
-The starter's GitHub Actions use synthetic, compile-only configuration. They do **not** publish signed production artifacts or provide store credentials.
+The default seven-platform GitHub Actions use synthetic, compile-only configuration. A separate Android tag-only release workflow publishes a privately signed APK **only after** one-time signing secrets are configured. No store credentials are included.
 
 For an actual Android release, generate a private keystore using `keytool`, for example:
 
