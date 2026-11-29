@@ -265,7 +265,7 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
                   ),
                   Text(
                     'Use a raw 640×640 YOLOv8/YOLO11 ONNX detector. '
-                    'Inference is CPU-only, COCO names are assumed, '
+                    'Inference uses RGB color on CPU; COCO names are assumed, '
                     'and model weights are not bundled or uploaded.',
                     style: theme.textTheme.bodySmall,
                   ),
