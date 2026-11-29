@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_app/features/vision_demo/canny_result.dart';
 import 'package:flutter_app/features/vision_demo/vision_operations.dart';
+import 'package:flutter_app/features/vision_demo/vision_pixels.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:vision_engine/vision_engine.dart' as vision;
@@ -82,7 +83,8 @@ VisionResult _processImage(
   final width = (upright.width * scale).round().clamp(1, maxDimension);
   final height = (upright.height * scale).round().clamp(1, maxDimension);
   final image = scale < 1.0 ? img.copyResize(upright, width: width, height: height) : upright;
-  final grayscale = _toGray(image);
+  final useColor = operation == VisionOperation.yolo;
+  final grayscale = useColor ? null : _toGray(image);
 
   Uint8List? second;
   if (secondImage != null) {
@@ -94,21 +96,42 @@ VisionResult _processImage(
     second = _toGray(img.copyResize(paired, width: width, height: height));
   }
 
-  final nativeResult = vision.processGray(
-    grayscale,
-    width: width,
-    height: height,
-    operation: operation.id,
-    parameterA: a,
-    parameterB: b,
-    second: second,
-    modelPath: modelPath,
-  );
+  final nativeResult = useColor
+      ? vision.detectYoloRgb(
+          toRgb888(image),
+          width: width,
+          height: height,
+          confidence: a,
+          nms: b,
+          modelPath: modelPath!,
+        )
+      : vision.processGray(
+          grayscale!,
+          width: width,
+          height: height,
+          operation: operation.id,
+          parameterA: a,
+          parameterB: b,
+          second: second,
+          modelPath: modelPath,
+        );
   final output = img.Image(width: width, height: height);
   for (var y = 0; y < height; y++) {
     for (var x = 0; x < width; x++) {
-      final value = nativeResult.pixels[y * width + x];
-      output.setPixelRgb(x, y, value, value, value);
+      final index = y * width + x;
+      if (useColor) {
+        final rgbIndex = index * 3;
+        output.setPixelRgb(
+          x,
+          y,
+          nativeResult.pixels[rgbIndex],
+          nativeResult.pixels[rgbIndex + 1],
+          nativeResult.pixels[rgbIndex + 2],
+        );
+      } else {
+        final value = nativeResult.pixels[index];
+        output.setPixelRgb(x, y, value, value, value);
+      }
     }
   }
   return VisionResult(
