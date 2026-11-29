@@ -49,6 +49,15 @@ For icons, splash screens and application renaming, use [Project setup](docs/PRO
 
 The app exposes example Home, Events, Profile and Debug Tools screens. Production signing, store distribution, analytics, notifications and custom REST APIs are intentionally **not bundled**; integrate them only when an application actually requires them.
 
+## Android updates without the Play Store
+
+Android's private-signed release workflow will publish a single GitHub Release
+APK per `vMAJOR.MINOR.PATCH` tag for Obtainium. **Initial signing secrets and
+first tag are not yet configured**, and PR artifacts remain compile-only.
+See [Android Obtainium setup](docs/PROJECT_SETUP.md#obtainium-android-release-setup-one-time)
+for key backup, GitHub Actions secrets, tags and the one-time migration from the
+old test APK. Other platform release channels can be added later.
+
 ## Documentation
 
 | Guide | Purpose |
