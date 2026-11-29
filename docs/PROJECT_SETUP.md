@@ -23,5 +23,48 @@ Enter a private password interactively. Never commit keystores, passwords, provi
 
 The inherited `extras/secrets` SOPS/age fixtures and Makefile decrypt/deploy commands have been removed. Store project-specific secrets in a separate private system and configure signing independently for each app. Do not treat compile-only AAB or unsigned iOS artifacts as store-ready releases.
 
+
+## Obtainium Android release setup (one time)
+
+1. **Back up a private release key** outside the public repository. In a
+   secure local folder run:
+   `keytool -genkeypair -v -keystore cv-playground-release.jks -alias cv-playground -keyalg RSA -keysize 3072 -validity 10000 -storetype PKCS12`.
+   Enter and retain the store/key passwords. Never add this `.jks` file or
+   passwords to source control, attachments, public issue comments or logs.
+   Losing the key prevents seamless updates signed by it.
+2. Encode the keystore on your own device: in PowerShell,
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cv-playground-release.jks"))`
+   (or on Linux, `base64 -w0 cv-playground-release.jks`). Do **not** post this
+   base64 value publicly: it contains the private keystore.
+3. In the repository **Settings → Secrets and variables → Actions**, add
+   four repository secrets:
+   - `CV_ANDROID_KEYSTORE_B64`: full base64 keystore
+   - `CV_ANDROID_STORE_PASSWORD`: store password
+   - `CV_ANDROID_KEY_ALIAS`: alias (`cv-playground` in the example)
+   - `CV_ANDROID_KEY_PASSWORD`: private-key password
+4. After merging the feature PR into `main`, create and push the **first**
+   tag at the current `main` commit, e.g.
+   `git checkout main && git pull --ff-only && git tag v1.0.0 && git push origin v1.0.0`.
+   The tag triggers **Android Release (GitHub Releases / Obtainium)**. Later,
+   increment the tag: `v1.0.1`, `v1.0.2`, etc.
+5. Verify the GitHub Actions release job succeeded, then download the signed
+   `.apk` from [GitHub Releases](https://github.com/Uwaang/cv-playground/releases).
+   In **Obtainium**, add `https://github.com/Uwaang/cv-playground` as the
+   GitHub source and select the APK asset. Future tags trigger update
+   notifications and allow installing the next version, usually with Android
+   installation confirmation.
+
+**First-install migration:** Earlier `compile-only-android` Profile builds
+have a different package ID and are signed by the repository's public
+debug key. They are not upgrade-compatible with these Releases. You may
+uninstall the old test build after checking the new app; app data is not
+automatically migrated. The first privately signed release establishes the
+stable signing identity. Do not publish Android packages with the bundled
+debug key. A tag on an unmerged PR commit is intentionally rejected.
+
+**Scope:** Android is the only release target now. Windows/Linux/macOS/iOS
+remain compile-only. Additional platform installers/update frameworks can be
+added as separate release workflows sharing the same GitHub tag.
+
 ## Documentation ownership
 Keep this guide current when the setup tool or native build identity changes. Update `docs/CI.md` for build/QA gates and `docs/SUPABASE_FIRST.md` for authentication settings; do not reinstate historical Firebase/STRV provisioning by accident.
