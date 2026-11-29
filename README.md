@@ -47,7 +47,7 @@ fvm flutter test
 
 For icons, splash screens and application renaming, use [Project setup](docs/PROJECT_SETUP.md). `make install` now only installs the pinned SDK and resolves dependencies.
 
-The app exposes example Home, Events, Profile and Debug Tools screens. Production signing, store distribution, analytics, notifications and custom REST APIs are intentionally **not bundled**; integrate them only when an application actually requires them.
+The app exposes example Home, Events, Profile and Debug Tools screens. Android's opt-in GitHub Releases signing workflow requires private secrets; store distribution, analytics, notifications and custom REST APIs are **not bundled**.
 
 ## Android updates without the Play Store
 
