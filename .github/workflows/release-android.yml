@@ -1,0 +1,105 @@
+name: Android Release (GitHub Releases / Obtainium)
+
+# Future platforms can attach their assets to the same vX.Y.Z Release.
+# This workflow is intentionally separate from the seven-platform compile CI.
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  signed-apk:
+    if: github.repository == 'Uwaang/cv-playground'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      FLUTTER_TEMPLATE_COMPILE_ONLY: '1'
+      CV_ANDROID_KEYSTORE_B64: ${{ secrets.CV_ANDROID_KEYSTORE_B64 }}
+      CV_ANDROID_STORE_PASSWORD: ${{ secrets.CV_ANDROID_STORE_PASSWORD }}
+      CV_ANDROID_KEY_ALIAS: ${{ secrets.CV_ANDROID_KEY_ALIAS }}
+      CV_ANDROID_KEY_PASSWORD: ${{ secrets.CV_ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only release commits already on main
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "Refusing to publish a tag that is not merged into main" >&2
+            exit 1
+          }
+      - name: Validate semantic version and Android versionCode
+        id: version
+        run: python3 tool/android_release_version.py "$GITHUB_REF_NAME" --github-output "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: Restore dependencies and generated Flutter sources
+        run: |
+          flutter pub get
+          dart tool/create_ci_env.dart
+          flutter gen-l10n --arb-dir assets/localization --template-arb-file app_en.arb --output-localization-file app_localizations.gen.dart --output-dir lib/assets
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Verify required private signing secrets and restore keystore
+        run: |
+          set -euo pipefail
+          for name in CV_ANDROID_KEYSTORE_B64 CV_ANDROID_STORE_PASSWORD CV_ANDROID_KEY_ALIAS CV_ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing GitHub Actions secret: $name; no APK will be published." >&2
+              exit 1
+            fi
+          done
+          printf '%s' "$CV_ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/cv-playground-release.jks"
+          chmod 600 "$RUNNER_TEMP/cv-playground-release.jks"
+          echo "CV_ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/cv-playground-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed production APK
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.name }}
+          RELEASE_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release -t lib/main_production.dart --flavor production \
+            --build-name "$RELEASE_VERSION" --build-number "$RELEASE_CODE"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-production-release.apk \
+            "dist/cv-playground-v${RELEASE_VERSION}.apk"
+      - name: Verify APK signing certificate
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          apk="dist/cv-playground-v${RELEASE_VERSION}.apk"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          sha256sum "$apk"
+      - name: Publish single APK in GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          apk="dist/cv-playground-v${RELEASE_VERSION}.apk"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag \
+              --title "CV Playground ${RELEASE_VERSION}" --generate-notes
+          fi
