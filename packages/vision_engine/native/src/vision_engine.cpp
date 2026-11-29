@@ -85,10 +85,15 @@ int detectYolo(const cv::Mat& source, cv::Mat& output,
   net.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
   net.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);
   constexpr int kInputSize = 640;
-  cv::Mat rgb;
-  cv::cvtColor(source, rgb, cv::COLOR_GRAY2BGR);
+  cv::Mat bgr;
+  if (source.channels() == 1)
+    cv::cvtColor(source, bgr, cv::COLOR_GRAY2BGR);  // Legacy gray ABI.
+  else if (source.channels() == 3)
+    bgr = source;
+  else
+    return -1;
   auto blob = cv::dnn::blobFromImage(
-      rgb, 1.0 / 255.0, cv::Size(kInputSize, kInputSize),
+      bgr, 1.0 / 255.0, cv::Size(kInputSize, kInputSize),
       cv::Scalar(), true, false);
   net.setInput(blob);
   const cv::Mat predictions = net.forward();
@@ -148,12 +153,14 @@ int detectYolo(const cv::Mat& source, cv::Mat& output,
   for (size_t i = 0; i < chosen.size() && i < 12; ++i) {
     const int index = chosen[i];
     const char* label = cocoLabel(classes[index]);
-    cv::rectangle(output, boxes[index], cv::Scalar(255), 2);
+    cv::rectangle(output, boxes[index],
+                  output.channels() == 3 ? cv::Scalar(0, 255, 0) : cv::Scalar(255), 2);
     std::ostringstream caption;
     caption << label << " " << static_cast<int>(scores[index] * 100) << "%";
     cv::putText(output, caption.str(),
                 cv::Point(boxes[index].x, std::max(12, boxes[index].y - 4)),
-                cv::FONT_HERSHEY_SIMPLEX, 0.45, cv::Scalar(255), 1);
+                cv::FONT_HERSHEY_SIMPLEX, 0.45,
+                output.channels() == 3 ? cv::Scalar(0, 255, 0) : cv::Scalar(255), 1);
     summary << "; " << caption.str();
   }
   details = summary.str();
@@ -499,6 +506,45 @@ int32_t vision_engine_process_gray(
       std::memcpy(output + static_cast<size_t>(row) * output_stride,
                   result.ptr(row), static_cast<size_t>(width));
     writeMetadata(info, metadata, metadata_capacity);
+    return 0;
+  } catch (const cv::Exception&) {
+    return -2;
+  } catch (const std::exception&) {
+    return -3;
+  } catch (...) {
+    return -3;
+  }
+}
+
+
+int32_t vision_engine_detect_yolo_rgb(
+    const uint8_t* rgb, int32_t width, int32_t height, int32_t rgb_stride,
+    uint8_t* output_rgb, int32_t output_stride,
+    double confidence_percent, double nms_percent,
+    const char* model_path, char* metadata, int32_t metadata_capacity) {
+  if (!rgb || !output_rgb || !metadata || metadata_capacity < 1 ||
+      !model_path || !model_path[0] ||
+      width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
+      rgb_stride < width * 3 || output_stride < width * 3 ||
+      !std::isfinite(confidence_percent) || !std::isfinite(nms_percent))
+    return -1;
+  metadata[0] = '\0';
+  try {
+    const cv::Mat source_rgb(height, width, CV_8UC3,
+                             const_cast<uint8_t*>(rgb), rgb_stride);
+    cv::Mat source_bgr;
+    cv::cvtColor(source_rgb, source_bgr, cv::COLOR_RGB2BGR);
+    cv::Mat annotated_bgr = source_bgr.clone();
+    std::string details;
+    const int status = detectYolo(source_bgr, annotated_bgr, model_path,
+                                  confidence_percent, nms_percent, details);
+    if (status != 0) return status;
+    cv::Mat result_rgb;
+    cv::cvtColor(annotated_bgr, result_rgb, cv::COLOR_BGR2RGB);
+    for (int32_t row = 0; row < height; ++row)
+      std::memcpy(output_rgb + static_cast<size_t>(row) * output_stride,
+                  result_rgb.ptr(row), static_cast<size_t>(width) * 3);
+    writeMetadata(details, metadata, metadata_capacity);
     return 0;
   } catch (const cv::Exception&) {
     return -2;
