@@ -1,0 +1,54 @@
+name: First Android Release bootstrap (one-time)
+
+# GITHUB_TOKEN-created tags do not themselves start tag-push workflows.
+# After a green main Platform Builds run, create v1.0.0 and dispatch the
+# signed release workflow explicitly. Remove this after first release.
+on:
+  workflow_run:
+    workflows: ['Platform Builds']
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    if: >-
+      github.repository == 'Uwaang/cv-playground' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == 'Uwaang/cv-playground'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SUCCESS_SHA: ${{ github.event.workflow_run.head_sha }}
+      TAG: v1.0.0
+    steps:
+      - name: Create first tag and dispatch signed Android APK
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$SUCCESS_SHA" != "$current" ]; then
+            echo "Main advanced since CI finished; skip stale run"
+            exit 0
+          fi
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "First release already published; no action needed"
+            exit 0
+          fi
+          tagged_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null || true)"
+          if [ -n "$tagged_sha" ] && [ "$tagged_sha" != "$SUCCESS_SHA" ]; then
+            echo "Tag points to unexpected commit; refusing to publish" >&2
+            exit 1
+          fi
+          if [ -z "$tagged_sha" ]; then
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/${TAG}" -f sha="${SUCCESS_SHA}" >/dev/null
+            echo "Created ${TAG} on tested main commit"
+          fi
+          gh workflow run release-android.yml -R "$GITHUB_REPOSITORY" --ref "$TAG"
+          echo "Dispatched Android signed release for ${TAG}"
