@@ -1,23 +1,22 @@
 name: First Android Release bootstrap (one-time)
 
-# GITHUB_TOKEN-created tags do not themselves start tag-push workflows.
-# After a green main Platform Builds run, create v1.0.0 and dispatch the
-# signed release workflow explicitly. Remove this after first release.
+# A GITHUB_TOKEN-dispatched Platform Builds run cannot chain into workflow_run.
+# This bootstrap runs on the one-time workflow change or manually, validates
+# the exact already-passed main commit, then creates the v1.0.0 tag and directly
+# dispatches the signed APK workflow (a GITHUB_TOKEN tag push does not trigger it).
+# Remove after verifying the first signed GitHub Release.
 on:
-  workflow_run:
-    workflows: ['Platform Builds']
-    types: [completed]
+  push:
+    branches: [main]
+    paths: ['.github/workflows/first-android-release.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   bootstrap:
-    if: >-
-      github.repository == 'Uwaang/cv-playground' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == 'Uwaang/cv-playground'
+    if: github.repository == 'Uwaang/cv-playground'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -25,29 +24,42 @@ jobs:
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
-      SUCCESS_SHA: ${{ github.event.workflow_run.head_sha }}
+      TESTED_SHA: 4920d78b50c6c122fc8c39bf2d8384204e9729e8
       TAG: v1.0.0
     steps:
       - name: Create first tag and dispatch signed Android APK
         run: |
           set -euo pipefail
           current="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
-          if [ "$SUCCESS_SHA" != "$current" ]; then
-            echo "Main advanced since CI finished; skip stale run"
-            exit 0
+          if [ "$GITHUB_SHA" != "$current" ]; then
+            echo "main changed after dispatch; refusing to publish a stale first tag" >&2
+            exit 1
           fi
+          parent="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${current}" --jq '.parents[0].sha')"
+          files="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${current}" --jq '.files[].filename')"
+          if [ "$parent" != "$TESTED_SHA" ] || [ "$files" != '.github/workflows/first-android-release.yml' ]; then
+            echo "Unexpected main changes since verified CI; refusing to tag untested code" >&2
+            exit 1
+          fi
+          runs="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/runs" -f head_sha="$TESTED_SHA" -F per_page=100)"
+          if ! jq -e --arg sha "$TESTED_SHA" \
+             '[.workflow_runs[] | select(.name == "Platform Builds" and .head_sha == $sha and .conclusion == "success")] | length > 0' <<<"$runs" >/dev/null; then
+            echo "No successful full Platform Builds found for tested main commit" >&2
+            exit 1
+          fi
+          echo "Verified previously successful main CI: $TESTED_SHA"
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "First release already published; no action needed"
             exit 0
           fi
           tagged_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null || true)"
-          if [ -n "$tagged_sha" ] && [ "$tagged_sha" != "$SUCCESS_SHA" ]; then
+          if [ -n "$tagged_sha" ] && [ "$tagged_sha" != "$TESTED_SHA" ]; then
             echo "Tag points to unexpected commit; refusing to publish" >&2
             exit 1
           fi
           if [ -z "$tagged_sha" ]; then
             gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
-              -f ref="refs/tags/${TAG}" -f sha="${SUCCESS_SHA}" >/dev/null
+              -f ref="refs/tags/${TAG}" -f sha="${TESTED_SHA}" >/dev/null
             echo "Created ${TAG} on tested main commit"
           fi
           gh workflow run release-android.yml -R "$GITHUB_REPOSITORY" --ref "$TAG"
