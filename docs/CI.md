@@ -92,6 +92,20 @@ SDK, browser and Android live-auth tests remain **opt-in only** and must use a d
 
 See [Project setup](PROJECT_SETUP.md) for local configuration and private signing guidance, and [Project overview](PROJECT_OVERVIEW.md) for the app's actual startup integrations.
 
+## Flutter test native build reuse
+
+The root `flutter test` suite includes widget/unit tests but Flutter's
+Native Assets hook still compiles the pinned OpenCV C++ library for the Linux
+host. Unlike ordinary pure-Dart widget tests, the first cold run can exceed
+20 minutes. The `Platform Builds` quality job therefore keeps all tests
+enabled, sets a 60-minute cold-build limit, uses
+`CMAKE_BUILD_PARALLEL_LEVEL=2` for bounded CPU/RAM consumption, and caches
+`packages/vision_engine/native/build/linux/x64` keyed by the OpenCV submodule
+commit plus the native engine's CMake, C++ and FFI hook inputs. The isolated
+`Native Vision Engine` workflow remains the authoritative native ABI/C++
+smoke test on five target platforms. Do not substitute a test-only stub
+engine or silently skip Flutter tests to bypass native compilation.
+
 ## Android app updates without Google Play — Obtainium
 
 Release pipeline: `.github/workflows/release-android.yml`. It is intentionally
