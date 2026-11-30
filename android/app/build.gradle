@@ -31,7 +31,10 @@ def debugKeystoreProperties = new Properties()
 debugKeystoreProperties.load(new FileInputStream(rootProject.file("extras/keystores/debug.properties")))
 
 def releaseKeystoreProperties = new Properties()
-releaseKeystoreProperties.load(new FileInputStream(rootProject.file("extras/keystores/release.properties")))
+def releasePropertiesFile = rootProject.file("extras/keystores/release.properties")
+if (releasePropertiesFile.exists()) {
+    releaseKeystoreProperties.load(new FileInputStream(releasePropertiesFile))
+}
 
 android {
     compileSdkVersion compileAndroidSdkVersion
@@ -69,15 +72,25 @@ android {
             storePassword debugKeystoreProperties['storePassword']
         }
         release {
-            keyAlias releaseKeystoreProperties['keyAlias']
-            keyPassword releaseKeystoreProperties['keyPassword']
-            storeFile file(releaseKeystoreProperties['storeFile'])
-            storePassword releaseKeystoreProperties['storePassword']
+            // Dedicated release credentials are injected by tag-only Actions.
+            // The compile-only matrix continues using synthetic debug signing.
+            def secretStore = System.getenv("CV_ANDROID_KEYSTORE_FILE")
+            if (secretStore != null && !secretStore.isEmpty()) {
+                storeFile file(secretStore)
+                storePassword System.getenv("CV_ANDROID_STORE_PASSWORD")
+                keyAlias System.getenv("CV_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("CV_ANDROID_KEY_PASSWORD")
+            } else if (releaseKeystoreProperties['storeFile']) {
+                keyAlias releaseKeystoreProperties['keyAlias']
+                keyPassword releaseKeystoreProperties['keyPassword']
+                storeFile file(releaseKeystoreProperties['storeFile'])
+                storePassword releaseKeystoreProperties['storePassword']
+            }
         }
     }
 
     defaultConfig {
-        applicationId "com.example.fluttertemplate"
+        applicationId "io.github.uwaang.cvplayground"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdkVersion minAndroidSdkVersion

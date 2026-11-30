@@ -91,3 +91,51 @@ SDK, browser and Android live-auth tests remain **opt-in only** and must use a d
 - The original upstream STRV license and attribution remain in source control.
 
 See [Project setup](PROJECT_SETUP.md) for local configuration and private signing guidance, and [Project overview](PROJECT_OVERVIEW.md) for the app's actual startup integrations.
+
+## Flutter test native build reuse
+
+The root `flutter test` suite includes widget/unit tests but Flutter's
+Native Assets hook still compiles the pinned OpenCV C++ library for the Linux
+host. Unlike ordinary pure-Dart widget tests, the first cold run can exceed
+20 minutes. The `Platform Builds` quality job therefore keeps all tests
+enabled, sets a 60-minute cold-build limit, uses
+`CMAKE_BUILD_PARALLEL_LEVEL=2` for bounded CPU/RAM consumption, and caches
+`packages/vision_engine/native/build/linux/x64` keyed by the OpenCV submodule
+commit plus the native engine's CMake, C++ and FFI hook inputs. The isolated
+`Native Vision Engine` workflow remains the authoritative native ABI/C++
+smoke test on five target platforms. Do not substitute a test-only stub
+engine or silently skip Flutter tests to bypass native compilation.
+
+## Android app updates without Google Play — Obtainium
+
+Release pipeline: `.github/workflows/release-android.yml`. It is intentionally
+**separate** from the seven-platform compile-only CI. It triggers only for
+`vMAJOR.MINOR.PATCH` tags whose commit is already on `main`, and creates a
+GitHub Release containing exactly one installable, signed APK named
+`cv-playground-vMAJOR.MINOR.PATCH.apk`. The GitHub token has release write access
+only in this tag job. No release is published on pull requests.
+
+Version tags are validated by `tool/android_release_version.py`: Android
+`versionName=MAJOR.MINOR.PATCH` and `versionCode=MAJOR*10000000 +
+MINOR*10000 + PATCH` (MINOR < 1000, PATCH < 10000). This preserves
+the existing `v1.0.0 -> 10000000` numbering and keeps newer releases
+upgradeable. Do not reuse or retag published versions.
+
+The production Android application ID is `io.github.uwaang.cvplayground`.
+It differs from older compile-only artifacts using the template ID
+`com.example.fluttertemplate`; those APKs **cannot be updated in place**.
+Install the first signed Release as a separate app, then subsequent releases
+update it when the package name and private signing certificate stay unchanged.
+The public debug keystore is **never** used by the release workflow. Its
+private credentials come only from GitHub Actions secrets. The release refuses
+to build or publish if any is missing.
+
+One-time setup, tagging, private-key backup, and Obtainium steps belong in
+[Project setup](PROJECT_SETUP.md). The new workflow is currently untested
+until the first signed tag run; compile-only CI does not prove signing or
+on-device updates. CI-generated `.env*` values are placeholders; GitHub
+Releases APKs have no real Supabase OAuth configuration.
+
+Other operating systems are **not** distributed here. Future platform
+workflows can attach their assets to the same `vMAJOR.MINOR.PATCH` GitHub
+Release, without adding an update server or changing Android's workflow.

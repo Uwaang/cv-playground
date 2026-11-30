@@ -30,12 +30,27 @@ env:
 jobs:
   quality:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The first flutter test compiles bundled OpenCV through a Dart Native Assets
+    # hook. The original 20-minute limit cancelled cold C++ builds mid-compile.
+    timeout-minutes: 60
+    env:
+      # CMakeBuilder does not specify --parallel; cap worker count for the
+      # hosted runner's memory while avoiding a serial OpenCV source build.
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Key the native-build cache by the pinned OpenCV revision
+        id: opencv_ref
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD:third_party/opencv)" >> "$GITHUB_OUTPUT"
+      - name: Cache source-built OpenCV for Flutter widget tests
+        uses: actions/cache@v4
+        with:
+          path: packages/vision_engine/native/build/linux/x64
+          key: flutter-test-opencv-ubuntu24-${{ steps.opencv_ref.outputs.sha }}-${{ hashFiles('packages/vision_engine/native/CMakeLists.txt', 'packages/vision_engine/native/src/vision_engine.cpp', 'packages/vision_engine/native/include/vision_engine.h', 'packages/vision_engine/hook/build.dart') }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc

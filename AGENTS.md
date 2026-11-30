@@ -44,7 +44,7 @@ Use this file as the entrypoint for automated work in this repository.
 ## Safety Notes
 - Keep secrets in an external private store. Local `.env*` files are gitignored; CI-only environment fixtures contain no credentials. Never add secrets to commits, PRs, logs, or public artifacts.
 - Supabase Auth initializes only with a public project URL/key pair; without it, the first-screen mock is UI-only. Firebase Auth, Messaging, Analytics, Crashlytics and Remote Config are not active SDK integrations; local notification and freeRASP services are not bundled.
-- CI builds compile-only unsigned/synthetic platform artifacts. Production signing, releases and store distribution require separate private setup and explicit authorization.
+- Standard CI builds compile-only synthetic platform artifacts. Android has a separate tag-only GitHub Releases workflow requiring private signing secrets and explicit release tags; it must not publish untrusted PR artifacts. Other platform releases and store distribution remain out of scope.
 
 ## Documentation Ownership (mandatory)
 - **Canonical human-readable documentation belongs in `docs/`.** The only documentation entrypoints at the repository root are `README.md` (overview and quick start) and `AGENTS.md` (agent instructions).

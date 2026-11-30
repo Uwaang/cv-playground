@@ -47,7 +47,16 @@ fvm flutter test
 
 For icons, splash screens and application renaming, use [Project setup](docs/PROJECT_SETUP.md). `make install` now only installs the pinned SDK and resolves dependencies.
 
-The app exposes example Home, Events, Profile and Debug Tools screens. Production signing, store distribution, analytics, notifications and custom REST APIs are intentionally **not bundled**; integrate them only when an application actually requires them.
+The app exposes example Home, Events, Profile and Debug Tools screens. Android's opt-in GitHub Releases signing workflow requires private secrets; store distribution, analytics, notifications and custom REST APIs are **not bundled**.
+
+## Android updates without the Play Store
+
+Android's private-signed release workflow will publish a single GitHub Release
+APK per `vMAJOR.MINOR.PATCH` tag for Obtainium. **Initial signing secrets and
+first tag are not yet configured**, and PR artifacts remain compile-only.
+See [Android Obtainium setup](docs/PROJECT_SETUP.md#obtainium-android-release-setup-one-time)
+for key backup, GitHub Actions secrets, tags and the one-time migration from the
+old test APK. Other platform release channels can be added later.
 
 ## Documentation
 
@@ -78,3 +87,11 @@ This project derives from [STRV Flutter Template](https://github.com/strvcom/flu
 ## Downloadable CI builds
 
 The [Platform Builds Actions workflow](https://github.com/Uwaang/flutter-template/actions/workflows/platform-builds.yml) uploads build results after quality checks. Each run includes an **Artifact download guide** summary. For manual checks, use `compile-only-android` (profile APK plus AAB), `compile-only-windows` (extract the full ZIP, including the runtime files) or the appropriate Linux/Web/macOS/iOS bundle. Artifacts expire after **7 days** and are built with non-secret placeholder configuration: they are **not** production-signed, installer packages, full runtime QA, or Google/Apple OAuth builds. The macOS and iOS bundles are unsigned. See [CI](docs/CI.md).
+
+## CV experiments
+
+The **OpenCV Playground** image screen offers filters, features and matching,
+QR/ArUco, frame-pair optical flow and stereo disparity, photography demos,
+and locally selected YOLO ONNX detection (native CPU). See
+[Vision engine](docs/VISION_ENGINE.md) for input expectations, platform limits,
+model licensing and testing requirements. No model weights are included.
