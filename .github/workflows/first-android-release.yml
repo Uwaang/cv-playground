@@ -35,10 +35,11 @@ jobs:
             echo "main changed after dispatch; refusing to publish a stale first tag" >&2
             exit 1
           fi
-          parent="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${current}" --jq '.parents[0].sha')"
-          files="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${current}" --jq '.files[].filename')"
-          if [ "$parent" != "$TESTED_SHA" ] || [ "$files" != '.github/workflows/first-android-release.yml' ]; then
-            echo "Unexpected main changes since verified CI; refusing to tag untested code" >&2
+          comparison="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${TESTED_SHA}...${current}")"
+          status="$(jq -r '.status' <<<"$comparison")"
+          files="$(jq -r '.files[].filename' <<<"$comparison")"
+          if [ "$status" != ahead ] || [ "$files" != '.github/workflows/first-android-release.yml' ]; then
+            echo "Unexpected changes since tested main commit; refusing to tag untested code" >&2
             exit 1
           fi
           runs="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/runs" -f head_sha="$TESTED_SHA" -F per_page=100)"
@@ -52,7 +53,9 @@ jobs:
             echo "First release already published; no action needed"
             exit 0
           fi
-          tagged_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null || true)"
+          # matching-refs gives [] for a missing tag; avoid treating JSON null as a SHA.
+          tagged_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${TAG}" \
+            --jq '.[] | select(.ref == "refs/tags/v1.0.0") | .object.sha')"
           if [ -n "$tagged_sha" ] && [ "$tagged_sha" != "$TESTED_SHA" ]; then
             echo "Tag points to unexpected commit; refusing to publish" >&2
             exit 1
