@@ -1,0 +1,33 @@
+name: One-time v1.0.2 camera dependency and format sync
+on:
+  push:
+    branches: [feat/v1.0.2-live-camera]
+    paths:
+      - .github/workflows/v1-0-2-sync.yml
+permissions:
+  contents: write
+jobs:
+  sync:
+    if: github.repository == 'Uwaang/cv-playground'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/v1.0.2-live-camera
+          persist-credentials: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+      - name: Format camera files and update lockfile
+        run: |
+          set -euo pipefail
+          flutter pub get
+          dart format lib/features/vision_demo/vision_camera_page.dart lib/features/vision_demo/vision_camera_processor_native.dart lib/features/vision_demo/vision_camera_processor_web.dart lib/features/vision_demo/vision_camera_pixels.dart lib/features/vision_demo/vision_demo_page.dart test/features/vision_demo/vision_camera_pixels_test.dart
+          git add pubspec.lock lib/features/vision_demo/vision_camera_page.dart lib/features/vision_demo/vision_camera_processor_native.dart lib/features/vision_demo/vision_camera_processor_web.dart lib/features/vision_demo/vision_camera_pixels.dart lib/features/vision_demo/vision_demo_page.dart test/features/vision_demo/vision_camera_pixels_test.dart
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'chore(camera): sync lockfile and Dart format'
+            git push origin HEAD:feat/v1.0.2-live-camera
+          fi
