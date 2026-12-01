@@ -45,7 +45,7 @@ void main() {
     ($) async {
       await $.pumpWidgetAndSettle(buildSubject());
 
-      expect(find.text('Start with the essentials'), findsOneWidget);
+      expect(find.text('Explore computer vision'), findsOneWidget);
       expect(find.text('Material 3'), findsOneWidget);
       expect(find.text('Adaptive navigation'), findsOneWidget);
       expect(find.text('App architecture'), findsOneWidget);

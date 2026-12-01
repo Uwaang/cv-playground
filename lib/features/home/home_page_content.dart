@@ -37,11 +37,11 @@ class HomePageContent extends StatelessWidget {
                           children: [
                             Icon(Icons.layers_outlined, size: 40, color: theme.colorScheme.primary),
                             const SizedBox(height: 20),
-                            Text('Start with the essentials', style: theme.textTheme.headlineMedium),
+                            Text('Explore computer vision', style: theme.textTheme.headlineMedium),
                             const SizedBox(height: 8),
                             Text(
-                              'An adaptable Flutter starter with navigation, theming, '
-                              'state management and optional authentication.',
+                              'Try OpenCV filters, features, geometry, optical flow, '
+                              'stereo vision and local YOLO detection.',
                               style: theme.textTheme.bodyLarge,
                             ),
                             const SizedBox(height: 24),
@@ -54,7 +54,7 @@ class HomePageContent extends StatelessWidget {
                             FilledButton.tonalIcon(
                               onPressed: () => context.pushRoute(const VisionDemoRoute()),
                               icon: const Icon(Icons.grain_outlined),
-                              label: const Text('OpenCV Canny playground'),
+                              label: const Text('OpenCV Playground'),
                             ),
                           ],
                         ),
