@@ -7,6 +7,7 @@ import 'package:flutter_app/features/vision_demo/canny_result.dart';
 import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart'
     if (dart.library.js_interop) 'vision_canny_processor_web.dart'
     as processor;
+import 'package:flutter_app/features/vision_demo/vision_image_viewer.dart';
 import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 
 @RoutePage()
@@ -433,13 +434,35 @@ class _PreviewCard extends StatelessWidget {
                 color: theme.colorScheme.surfaceContainer,
                 child: bytes == null
                     ? const Center(child: Icon(Icons.image_outlined, size: 48))
-                    : Image.memory(
-                        bytes!,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
+                    : InkWell(
+                        key: Key('vision_preview_${title == 'Original' ? 'original' : 'result'}'),
+                        onTap: () => showVisionImageViewer(
+                          context,
+                          bytes: bytes!,
+                          title: title,
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.memory(
+                              bytes!,
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                            ),
+                            const Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: Icon(Icons.open_in_full),
+                            ),
+                          ],
+                        ),
                       ),
               ),
             ),
+            if (bytes != null) ...[
+              const SizedBox(height: 8),
+              Text('Tap image to enlarge', style: theme.textTheme.labelSmall),
+            ],
             if (detail != null) ...[
               const SizedBox(height: 10),
               Text(detail!, style: theme.textTheme.bodySmall),

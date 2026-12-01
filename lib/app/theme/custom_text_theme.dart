@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_app/app/theme/custom_color_scheme.dart';
-import 'package:flutter_app/assets/fonts.gen.dart';
 
 /// All text themes are defined here. These themes will be usually passed into CustomText widget.
 ///
@@ -21,21 +20,18 @@ class CustomTextTheme {
     : // Subtitle: Display
       displayLarge = TextStyle(
         fontSize: 57,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w400,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
       ),
       displayMedium = TextStyle(
         fontSize: 45,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w400,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
       ),
       displaySmall = TextStyle(
         fontSize: 36,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w400,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
@@ -43,21 +39,18 @@ class CustomTextTheme {
       // Subtitle: Headline
       headlineLarge = TextStyle(
         fontSize: 32,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w400,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
       ),
       headlineMedium = TextStyle(
         fontSize: 28,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w400,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
       ),
       headlineSmall = TextStyle(
         fontSize: 24,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w400,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
@@ -65,21 +58,18 @@ class CustomTextTheme {
       // Subtitle: Title
       titleLarge = TextStyle(
         fontSize: 22,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w400,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
       ),
       titleMedium = TextStyle(
         fontSize: 16,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w500,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
       ),
       titleSmall = TextStyle(
         fontSize: 14,
-        fontFamily: FontFamily.clashDisplay,
         fontWeight: FontWeight.w500,
         color: colorScheme.onSurface,
         decorationColor: colorScheme.onSurface, // Used for autofill, suggestion underline, etc.
