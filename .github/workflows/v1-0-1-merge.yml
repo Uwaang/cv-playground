@@ -1,0 +1,63 @@
+name: One-time v1.0.1 verified PR merge
+
+# User-approved, single-PR release gate. Remove after publishing v1.0.1.
+on:
+  workflow_run:
+    workflows: ['Platform Builds', 'Web Runtime Smoke PoC (SCRUM-435)']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-time-v1-0-1-pr7
+  cancel-in-progress: false
+
+jobs:
+  merge-pr7:
+    if: >-
+      github.repository == 'Uwaang/cv-playground' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'feat/v1.0.1-ux' &&
+      github.event.workflow_run.head_repository.full_name == 'Uwaang/cv-playground'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_HEAD: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Merge PR 7 only if both CI suites pass at its current head
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/7")"
+          state="$(jq -r .state <<<"$pr")"
+          head="$(jq -r .head.sha <<<"$pr")"
+          branch="$(jq -r .head.ref <<<"$pr")"
+          source="$(jq -r .head.repo.full_name <<<"$pr")"
+          if [ "$state" != open ]; then
+            echo "PR 7 already merged/closed"
+            exit 0
+          fi
+          if [ "$head" != "$RUN_HEAD" ] || [ "$branch" != feat/v1.0.1-ux ] || [ "$source" != "$GITHUB_REPOSITORY" ]; then
+            echo "Head changed or unexpected PR source; skip"
+            exit 0
+          fi
+          runs="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f head_sha="$head" -F per_page=100)"
+          for name in 'Platform Builds' 'Web Runtime Smoke PoC (SCRUM-435)'; do
+            if ! jq -e --arg wf "$name" \
+              '[.workflow_runs[] | select(.name == $wf)] | sort_by(.created_at) | last | .conclusion == "success"' <<<"$runs" >/dev/null; then
+              echo "Not all PR checks passed: $name; skip"
+              exit 0
+            fi
+          done
+          echo "Both suites passed for exact PR 7 head $head"
+          merged_sha="$(gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/7/merge" \
+            -f sha="$head" -f merge_method=merge --jq .sha)"
+          echo "Merged into $merged_sha"
+          gh workflow run platform-builds.yml -R "$GITHUB_REPOSITORY" --ref main
+          gh workflow run v1-0-1-release-gate.yml -R "$GITHUB_REPOSITORY" --ref main -f release_sha="$merged_sha"
+          echo "Dispatched main CI and one-time release gate"
