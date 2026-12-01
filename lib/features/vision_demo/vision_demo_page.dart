@@ -7,8 +7,8 @@ import 'package:flutter_app/features/vision_demo/canny_result.dart';
 import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart'
     if (dart.library.js_interop) 'vision_canny_processor_web.dart'
     as processor;
-import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 import 'package:flutter_app/features/vision_demo/vision_image_viewer.dart';
+import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 
 @RoutePage()
 class VisionDemoPage extends StatefulWidget {

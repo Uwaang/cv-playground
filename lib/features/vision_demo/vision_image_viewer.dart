@@ -40,11 +40,11 @@ class _VisionImageViewerState extends State<VisionImageViewer> {
     }
     const scale = 2.5;
     final point = _doubleTapPosition ?? Offset.zero;
-    final matrix = Matrix4.identity();
-    matrix.setEntry(0, 0, scale);
-    matrix.setEntry(1, 1, scale);
-    matrix.setEntry(0, 3, -point.dx * (scale - 1));
-    matrix.setEntry(1, 3, -point.dy * (scale - 1));
+    final matrix = Matrix4.identity()
+      ..setEntry(0, 0, scale)
+      ..setEntry(1, 1, scale)
+      ..setEntry(0, 3, -point.dx * (scale - 1))
+      ..setEntry(1, 3, -point.dy * (scale - 1));
     _transformation.value = matrix;
   }
 
