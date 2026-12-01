@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -55,12 +54,13 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
 
   Future<void> _setup({int? cameraIndex}) async {
     final epoch = ++_generation;
-    if (mounted)
+    if (mounted) {
       setState(() {
         _initializing = true;
         _error = null;
         _processed = null;
       });
+    }
     final previous = _controller;
     _controller = null;
     try {
@@ -183,11 +183,12 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
       final old = _controller;
       _controller = null;
       if (old != null) unawaited(old.dispose());
-      if (mounted)
+      if (mounted) {
         setState(() {
           _paused = true;
           _processed = null;
         });
+      }
     } else if (state == AppLifecycleState.resumed && mounted) {
       unawaited(_setup());
     }
@@ -223,11 +224,12 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                     value: _operation,
                     items: [for (final op in _liveOperations) DropdownMenuItem(value: op, child: Text(op.label))],
                     onChanged: (op) {
-                      if (op != null)
+                      if (op != null) {
                         setState(() {
                           _operation = op;
                           _processed = null;
                         });
+                      }
                     },
                   ),
                   IconButton(
@@ -237,7 +239,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                   ),
                   IconButton(
                     tooltip: _paused ? 'Resume' : 'Pause',
-                    onPressed: controller?.value.isInitialized == true && !_initializing ? _togglePause : null,
+                    onPressed: (controller?.value.isInitialized ?? false) && !_initializing ? _togglePause : null,
                     icon: Icon(_paused ? Icons.play_arrow : Icons.pause),
                   ),
                 ],
