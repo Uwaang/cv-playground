@@ -5,7 +5,8 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_processor_native.dart'
-    if (dart.library.js_interop) 'vision_camera_processor_web.dart' as processing;
+    if (dart.library.js_interop) 'vision_camera_processor_web.dart'
+    as processing;
 import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 
 /// Android-first proof of the live camera -> OpenCV native FFI path.
@@ -17,8 +18,7 @@ class VisionCameraPage extends StatefulWidget {
   State<VisionCameraPage> createState() => _VisionCameraPageState();
 }
 
-class _VisionCameraPageState extends State<VisionCameraPage>
-    with WidgetsBindingObserver {
+class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBindingObserver {
   CameraController? _controller;
   List<CameraDescription> _cameras = const [];
   int _cameraIndex = 0;
@@ -55,7 +55,12 @@ class _VisionCameraPageState extends State<VisionCameraPage>
 
   Future<void> _setup({int? cameraIndex}) async {
     final epoch = ++_generation;
-    if (mounted) setState(() { _initializing = true; _error = null; _processed = null; });
+    if (mounted)
+      setState(() {
+        _initializing = true;
+        _error = null;
+        _processed = null;
+      });
     final previous = _controller;
     _controller = null;
     try {
@@ -81,15 +86,24 @@ class _VisionCameraPageState extends State<VisionCameraPage>
       _controller = controller;
       await controller.startImageStream((frame) => _onFrame(frame, epoch));
       if (mounted && epoch == _generation) {
-        setState(() { _initializing = false; _paused = false; });
+        setState(() {
+          _initializing = false;
+          _paused = false;
+        });
       }
     } on CameraException catch (error) {
       if (mounted && epoch == _generation) {
-        setState(() { _error = 'Camera unavailable: ${error.description ?? error.code}'; _initializing = false; });
+        setState(() {
+          _error = 'Camera unavailable: ${error.description ?? error.code}';
+          _initializing = false;
+        });
       }
     } on Object catch (error) {
       if (mounted && epoch == _generation) {
-        setState(() { _error = 'Camera could not start: $error'; _initializing = false; });
+        setState(() {
+          _error = 'Camera could not start: $error';
+          _initializing = false;
+        });
       }
     }
   }
@@ -112,28 +126,39 @@ class _VisionCameraPageState extends State<VisionCameraPage>
     final rowStride = plane.bytesPerRow;
     final pixelStride = plane.bytesPerPixel ?? 1;
     final operation = _operation;
-    unawaited(processing.processCameraGrayFrame(
-      yBytes,
-      width: width,
-      height: height,
-      rowStride: rowStride,
-      pixelStride: pixelStride,
-      operation: operation,
-    ).then((png) {
-      if (!mounted || epoch != _generation) return;
-      final stamp = _clock.elapsedMilliseconds;
-      _completed++;
-      if (stamp - _lastFpsMs >= 1000) {
-        _fps = _completed * 1000 / (stamp - _lastFpsMs);
-        _completed = 0;
-        _lastFpsMs = stamp;
-      }
-      setState(() { _processed = png; _error = null; });
-    }).catchError((Object error) {
-      if (mounted && epoch == _generation) {
-        setState(() => _error = 'OpenCV frame failed: $error');
-      }
-    }).whenComplete(() { _processing = false; }));
+    unawaited(
+      processing
+          .processCameraGrayFrame(
+            yBytes,
+            width: width,
+            height: height,
+            rowStride: rowStride,
+            pixelStride: pixelStride,
+            operation: operation,
+          )
+          .then((png) {
+            if (!mounted || epoch != _generation) return;
+            final stamp = _clock.elapsedMilliseconds;
+            _completed++;
+            if (stamp - _lastFpsMs >= 1000) {
+              _fps = _completed * 1000 / (stamp - _lastFpsMs);
+              _completed = 0;
+              _lastFpsMs = stamp;
+            }
+            setState(() {
+              _processed = png;
+              _error = null;
+            });
+          })
+          .catchError((Object error) {
+            if (mounted && epoch == _generation) {
+              setState(() => _error = 'OpenCV frame failed: $error');
+            }
+          })
+          .whenComplete(() {
+            _processing = false;
+          }),
+    );
   }
 
   Future<void> _togglePause() async {
@@ -158,7 +183,11 @@ class _VisionCameraPageState extends State<VisionCameraPage>
       final old = _controller;
       _controller = null;
       if (old != null) unawaited(old.dispose());
-      if (mounted) setState(() { _paused = true; _processed = null; });
+      if (mounted)
+        setState(() {
+          _paused = true;
+          _processed = null;
+        });
     } else if (state == AppLifecycleState.resumed && mounted) {
       unawaited(_setup());
     }
@@ -186,28 +215,33 @@ class _VisionCameraPageState extends State<VisionCameraPage>
             if (!supported)
               const Text('Live camera processing is currently Android-only.')
             else ...[
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                DropdownButton<VisionOperation>(
-                  value: _operation,
-                  items: [for (final op in _liveOperations)
-                    DropdownMenuItem(value: op, child: Text(op.label))],
-                  onChanged: (op) {
-                    if (op != null) setState(() { _operation = op; _processed = null; });
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Switch camera',
-                  onPressed: _initializing || _cameras.length < 2
-                      ? null : () => _setup(cameraIndex: _cameraIndex + 1),
-                  icon: const Icon(Icons.flip_camera_android),
-                ),
-                IconButton(
-                  tooltip: _paused ? 'Resume' : 'Pause',
-                  onPressed: controller?.value.isInitialized == true && !_initializing
-                      ? _togglePause : null,
-                  icon: Icon(_paused ? Icons.play_arrow : Icons.pause),
-                ),
-              ]),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  DropdownButton<VisionOperation>(
+                    value: _operation,
+                    items: [for (final op in _liveOperations) DropdownMenuItem(value: op, child: Text(op.label))],
+                    onChanged: (op) {
+                      if (op != null)
+                        setState(() {
+                          _operation = op;
+                          _processed = null;
+                        });
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Switch camera',
+                    onPressed: _initializing || _cameras.length < 2 ? null : () => _setup(cameraIndex: _cameraIndex + 1),
+                    icon: const Icon(Icons.flip_camera_android),
+                  ),
+                  IconButton(
+                    tooltip: _paused ? 'Resume' : 'Pause',
+                    onPressed: controller?.value.isInitialized == true && !_initializing ? _togglePause : null,
+                    icon: Icon(_paused ? Icons.play_arrow : Icons.pause),
+                  ),
+                ],
+              ),
               if (_initializing) const LinearProgressIndicator(),
               if (_error != null)
                 Padding(
@@ -217,10 +251,10 @@ class _VisionCameraPageState extends State<VisionCameraPage>
               if (_error != null)
                 TextButton.icon(
                   onPressed: _initializing ? null : _setup,
-                  icon: const Icon(Icons.refresh), label: const Text('Retry camera'),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry camera'),
                 ),
-              Text('Processed FPS: ${_fps.toStringAsFixed(1)} · low-resolution CPU mode',
-                  style: Theme.of(context).textTheme.bodySmall),
+              Text('Processed FPS: ${_fps.toStringAsFixed(1)} · low-resolution CPU mode', style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 12),
               if (controller != null && controller.value.isInitialized)
                 AspectRatio(
@@ -237,13 +271,17 @@ class _VisionCameraPageState extends State<VisionCameraPage>
                 child: ColoredBox(
                   color: Colors.black,
                   child: _processed == null
-                      ? const Center(child: Text('Awaiting frames', style: TextStyle(color: Colors.white)))
+                      ? const Center(
+                          child: Text('Awaiting frames', style: TextStyle(color: Colors.white)),
+                        )
                       : Image.memory(_processed!, fit: BoxFit.contain, gaplessPlayback: true),
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('The preview is direct from the camera; the result is sampled grayscale OpenCV output. '
-                  'This is a correctness-first CPU pipeline, not a 30 FPS production renderer.'),
+              const Text(
+                'The preview is direct from the camera; the result is sampled grayscale OpenCV output. '
+                'This is a correctness-first CPU pipeline, not a 30 FPS production renderer.',
+              ),
             ],
           ],
         ),

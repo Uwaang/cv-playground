@@ -14,11 +14,15 @@ Future<Uint8List> processCameraGrayFrame(
   required int pixelStride,
   required VisionOperation operation,
 }) => Isolate.run(() {
-  final gray = compactLumaPlane(plane, width: width, height: height,
-      rowStride: rowStride, pixelStride: pixelStride);
-  final output = vision.processGray(gray, width: width, height: height,
-      operation: operation.id, parameterA: operation.defaultA,
-      parameterB: operation.defaultB);
+  final gray = compactLumaPlane(plane, width: width, height: height, rowStride: rowStride, pixelStride: pixelStride);
+  final output = vision.processGray(
+    gray,
+    width: width,
+    height: height,
+    operation: operation.id,
+    parameterA: operation.defaultA,
+    parameterB: operation.defaultB,
+  );
   final png = img.Image(width: width, height: height);
   for (var y = 0; y < height; y++) {
     for (var x = 0; x < width; x++) {

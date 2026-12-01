@@ -9,8 +9,12 @@ Uint8List compactLumaPlane(
   required int rowStride,
   required int pixelStride,
 }) {
-  if (width <= 0 || height <= 0 || rowStride < width || pixelStride <= 0 ||
-      width > 4096 || height > 4096 ||
+  if (width <= 0 ||
+      height <= 0 ||
+      rowStride < width ||
+      pixelStride <= 0 ||
+      width > 4096 ||
+      height > 4096 ||
       (height - 1) * rowStride + (width - 1) * pixelStride >= plane.length) {
     throw const FormatException('Invalid camera luminance plane');
   }
