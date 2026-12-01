@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_app/features/vision_demo/canny_result.dart';
+import 'package:flutter_app/features/vision_demo/vision_camera_page.dart';
 import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart'
     if (dart.library.js_interop) 'vision_canny_processor_web.dart'
     as processor;
@@ -164,6 +165,20 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
                   'photography, stereo vision and local ONNX detection.',
                   style: theme.textTheme.bodyMedium,
                 ),
+                const SizedBox(height: 12),
+                if (Theme.of(context).platform == TargetPlatform.android)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const VisionCameraPage(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.videocam_outlined),
+                      label: const Text('Live camera (Android)'),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 if (!supported) ...[
                   const Card.filled(
