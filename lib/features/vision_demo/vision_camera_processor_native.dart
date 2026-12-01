@@ -1,7 +1,7 @@
 import 'dart:isolate';
 import 'dart:typed_data';
-import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_pixels.dart';
+import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 import 'package:image/image.dart' as img;
 import 'package:vision_engine/vision_engine.dart' as vision;
 
