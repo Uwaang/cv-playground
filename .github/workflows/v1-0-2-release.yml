@@ -1,0 +1,53 @@
+name: One-time v1.0.2 verified signed release
+# After PR #8 merges, tag exactly a green main commit and dispatch signed APK.
+on:
+  workflow_run:
+    workflows: ['Platform Builds']
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: one-time-v1-0-2-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      github.repository == 'Uwaang/cv-playground' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Only tag exact green main containing merged PR 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          current="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)"
+          [ "$current" = "$VERIFIED_SHA" ] || { echo "main advanced; skip stale CI"; exit 0; }
+          pr="$(gh api "repos/$repo/pulls/8")"
+          merged="$(jq -r .merged_at <<<"$pr")"
+          merge_sha="$(jq -r .merge_commit_sha <<<"$pr")"
+          [ "$merged" != null ] && [ "$merge_sha" != null ] || { echo "PR 8 not merged"; exit 0; }
+          gh api "repos/$repo/compare/$merge_sha...$VERIFIED_SHA" --jq .status | grep -Eq '^(identical|ahead)$' || { echo "PR 8 not on main"; exit 1; }
+          if gh release view v1.0.2 -R "$repo" >/dev/null 2>&1; then
+            echo "v1.0.2 already released"; exit 0
+          fi
+          tags="$(gh api "repos/$repo/git/matching-refs/tags/v1.0.2")"
+          existing="$(jq -r '.[] | select(.ref == "refs/tags/v1.0.2") | .object.sha' <<<"$tags")"
+          if [ -n "$existing" ] && [ "$existing" != "$VERIFIED_SHA" ]; then
+            echo "v1.0.2 tag conflict"; exit 1
+          fi
+          if [ -z "$existing" ]; then
+            gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/v1.0.2" -f sha="$VERIFIED_SHA" >/dev/null
+          fi
+          gh workflow run release-android.yml -R "$repo" --ref v1.0.2
+          echo "Dispatched v1.0.2 signed APK release for $VERIFIED_SHA"
