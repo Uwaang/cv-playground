@@ -6,7 +6,7 @@ CV experimentation application bootstrapped from [Uwaang/flutter-template](https
 
 - **Source:** Official OpenCV Git Submodule at `third_party/opencv`, pinned to **4.14.0**.
 - **Engine:** Local C++ package under `packages/vision_engine`, built with CMake; OpenCV is linked statically into the FFI shared engine.
-- **Native ABI:** C-compatible Canny grayscale smoke test and version query. Flutter camera and native FFI **have not yet been wired into app screens**.
+- **Native ABI:** C-compatible Canny grayscale smoke test and version query. Flutter image and Android live-camera screens call the native C++ OpenCV engine through Dart FFI (camera performance needs real-device validation).
 - **Actions:** Inherited seven-target Flutter matrix plus the new native C++ engine build matrix; native runtime and Web OpenCV/WASM remain unverified.
 
 ```sh
@@ -52,8 +52,7 @@ The app exposes example Home, Events, Profile and Debug Tools screens. Android's
 ## Android updates without the Play Store
 
 Android's private-signed release workflow will publish a single GitHub Release
-APK per `vMAJOR.MINOR.PATCH` tag for Obtainium. **Initial signing secrets and
-first tag are not yet configured**, and PR artifacts remain compile-only.
+APK per `vMAJOR.MINOR.PATCH` tag for Obtainium. Signing and the first Android GitHub Releases channel have been configured; PR build artifacts remain compile-only.
 See [Android Obtainium setup](docs/PROJECT_SETUP.md#obtainium-android-release-setup-one-time)
 for key backup, GitHub Actions secrets, tags and the one-time migration from the
 old test APK. Other platform release channels can be added later.
@@ -94,4 +93,4 @@ The **OpenCV Playground** image screen offers filters, features and matching,
 QR/ArUco, frame-pair optical flow and stereo disparity, photography demos,
 and locally selected YOLO ONNX detection (native CPU). See
 [Vision engine](docs/VISION_ENGINE.md) for input expectations, platform limits,
-model licensing and testing requirements. No model weights are included.
+model licensing and testing requirements. No model weights are included. Android live camera uses sampled grayscale frames for six lightweight operations; see [v1.0.2 scope](docs/RELEASE_1_0_2.md) and [roadmap](https://github.com/Uwaang/cv-playground/issues/9).
