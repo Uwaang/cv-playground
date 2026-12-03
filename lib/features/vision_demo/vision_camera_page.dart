@@ -1,11 +1,17 @@
 import 'dart:async';
 
 import 'package:camera/camera.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_processor_native.dart'
     if (dart.library.js_interop) 'vision_camera_processor_web.dart'
     as processing;
+import 'package:flutter_app/features/vision_demo/vision_camera_yolo_native.dart'
+    if (dart.library.js_interop) 'vision_camera_yolo_web.dart'
+    as yolo;
+import 'package:flutter_app/features/vision_demo/vision_camera_yolo_result.dart';
+import 'package:flutter_app/features/vision_demo/vision_camera_yuv.dart';
 import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 
 /// Android-first proof of the live camera -> OpenCV native FFI path.
@@ -26,6 +32,10 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
   bool _initializing = false;
   bool _paused = false;
   String? _error;
+  String? _modelPath;
+  String? _modelName;
+  String _inferenceMetadata = '';
+  int? _inferenceMilliseconds;
   Uint8List? _processed;
   VisionOperation _operation = VisionOperation.canny;
   final Stopwatch _clock = Stopwatch()..start();
@@ -41,6 +51,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     VisionOperation.sobel,
     VisionOperation.laplacian,
     VisionOperation.contours,
+    VisionOperation.yolo,
   ];
 
   @override
@@ -49,6 +60,39 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       unawaited(_setup());
+    }
+  }
+
+  Future<void> _chooseOnnxModel() async {
+    if (_processing || _initializing) return;
+    try {
+      const types = XTypeGroup(label: 'ONNX model', extensions: ['onnx']);
+      final selected = await openFile(acceptedTypeGroups: [types]);
+      if (selected == null) return;
+      if (await selected.length() > 128 * 1024 * 1024) {
+        throw const FormatException('Choose a YOLO .onnx file under 128 MB.');
+      }
+      final bytes = await selected.readAsBytes();
+      final path = await yolo.stageCameraYoloModel(bytes);
+      if (!mounted) return;
+      _generation++;
+      setState(() {
+        _modelPath = path;
+        _modelName = selected.name;
+        _error = null;
+        _processed = null;
+      });
+      // A new epoch makes existing camera stream callbacks stale.
+      final old = _controller;
+      if (old != null && old.value.isStreamingImages) {
+        await old.stopImageStream();
+        if (mounted) {
+          final epoch = _generation;
+          await old.startImageStream((frame) => _onFrame(frame, epoch));
+        }
+      }
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = 'ONNX model selection failed: $error');
     }
   }
 
@@ -110,24 +154,51 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
 
   void _onFrame(CameraImage frame, int epoch) {
     if (_processing || _paused || !mounted || epoch != _generation) return;
+    final operation = _operation;
+    if (operation == VisionOperation.yolo && _modelPath == null) return;
     final now = _clock.elapsedMilliseconds;
-    if (now - _lastSubmitMs < 120) return; // At most ~8 requested frames/s.
+    if (now - _lastSubmitMs < (operation == VisionOperation.yolo ? 500 : 120)) {
+      return;
+    }
     if (frame.planes.isEmpty || frame.format.group != ImageFormatGroup.yuv420) {
-      if (_error == null) setState(() => _error = 'Unsupported camera image format.');
+      if (_error == null) {
+        setState(() => _error = 'Unsupported camera image format.');
+      }
+      return;
+    }
+    if (operation == VisionOperation.yolo && frame.planes.length != 3) {
+      if (_error == null) {
+        setState(
+          () => _error = 'YOLO requires a 3-plane Android YUV420 camera frame.',
+        );
+      }
       return;
     }
     _lastSubmitMs = now;
     _processing = true;
     final plane = frame.planes.first;
-    // Copy the luminance plane before the camera plugin reuses its buffers.
     final yBytes = Uint8List.fromList(plane.bytes);
     final width = frame.width;
     final height = frame.height;
     final rowStride = plane.bytesPerRow;
     final pixelStride = plane.bytesPerPixel ?? 1;
-    final operation = _operation;
-    unawaited(
-      processing
+    final Future<CameraYoloResult> request;
+    if (operation == VisionOperation.yolo) {
+      CameraYuvPlane snapshot(Plane p) => CameraYuvPlane(
+        bytes: Uint8List.fromList(p.bytes),
+        rowStride: p.bytesPerRow,
+        pixelStride: p.bytesPerPixel ?? 1,
+      );
+      request = yolo.processCameraYoloFrame(
+        width: width,
+        height: height,
+        y: snapshot(frame.planes[0]),
+        u: snapshot(frame.planes[1]),
+        v: snapshot(frame.planes[2]),
+        modelPath: _modelPath!,
+      );
+    } else {
+      request = processing
           .processCameraGrayFrame(
             yBytes,
             width: width,
@@ -136,8 +207,14 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
             pixelStride: pixelStride,
             operation: operation,
           )
-          .then((png) {
-            if (!mounted || epoch != _generation) return;
+          .then(
+            (png) => CameraYoloResult(png: png, metadata: '', elapsedMs: 0),
+          );
+    }
+    unawaited(
+      request
+          .then((result) {
+            if (!mounted || epoch != _generation || _paused || operation != _operation) return;
             final stamp = _clock.elapsedMilliseconds;
             _completed++;
             if (stamp - _lastFpsMs >= 1000) {
@@ -146,12 +223,14 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
               _lastFpsMs = stamp;
             }
             setState(() {
-              _processed = png;
+              _processed = result.png;
+              _inferenceMetadata = result.metadata;
+              _inferenceMilliseconds = operation == VisionOperation.yolo ? result.elapsedMs : null;
               _error = null;
             });
           })
           .catchError((Object error) {
-            if (mounted && epoch == _generation) {
+            if (mounted && epoch == _generation && operation == _operation && !_paused) {
               setState(() => _error = 'OpenCV frame failed: $error');
             }
           })
@@ -222,7 +301,9 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                 children: [
                   DropdownButton<VisionOperation>(
                     value: _operation,
-                    items: [for (final op in _liveOperations) DropdownMenuItem(value: op, child: Text(op.label))],
+                    items: [
+                      for (final op in _liveOperations) DropdownMenuItem(value: op, child: Text(op.label)),
+                    ],
                     onChanged: (op) {
                       if (op != null) {
                         setState(() {
@@ -244,11 +325,28 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                   ),
                 ],
               ),
+              if (_operation == VisionOperation.yolo) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _processing || _initializing ? null : _chooseOnnxModel,
+                  icon: const Icon(Icons.model_training),
+                  label: Text(_modelName ?? 'Choose local YOLO .onnx'),
+                ),
+                const Text(
+                  'Raw YOLOv8/YOLO11 640×640 ONNX on CPU; no model is bundled or uploaded.',
+                ),
+                if (_modelPath == null) const Text('Choose a model to start inference.'),
+              ],
               if (_initializing) const LinearProgressIndicator(),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
               if (_error != null)
                 TextButton.icon(
@@ -256,7 +354,10 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                   icon: const Icon(Icons.refresh),
                   label: const Text('Retry camera'),
                 ),
-              Text('Processed FPS: ${_fps.toStringAsFixed(1)} · low-resolution CPU mode', style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Processed FPS: ${_fps.toStringAsFixed(1)} · low-resolution CPU mode',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               const SizedBox(height: 12),
               if (controller != null && controller.value.isInitialized)
                 AspectRatio(
@@ -264,9 +365,15 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                   child: CameraPreview(controller),
                 )
               else
-                const SizedBox(height: 200, child: Center(child: Text('Camera preview'))),
+                const SizedBox(
+                  height: 200,
+                  child: Center(child: Text('Camera preview')),
+                ),
               const SizedBox(height: 16),
-              Text('OpenCV processed output', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'OpenCV processed output',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               AspectRatio(
                 aspectRatio: 4 / 3,
@@ -274,11 +381,22 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                   color: Colors.black,
                   child: _processed == null
                       ? const Center(
-                          child: Text('Awaiting frames', style: TextStyle(color: Colors.white)),
+                          child: Text(
+                            'Awaiting frames',
+                            style: TextStyle(color: Colors.white),
+                          ),
                         )
-                      : Image.memory(_processed!, fit: BoxFit.contain, gaplessPlayback: true),
+                      : Image.memory(
+                          _processed!,
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                        ),
                 ),
               ),
+              if (_operation == VisionOperation.yolo && _inferenceMilliseconds != null)
+                Text(
+                  'Inference + encode: ${_inferenceMilliseconds}ms · $_inferenceMetadata',
+                ),
               const SizedBox(height: 8),
               const Text(
                 'The preview is direct from the camera; the result is sampled grayscale OpenCV output. '
