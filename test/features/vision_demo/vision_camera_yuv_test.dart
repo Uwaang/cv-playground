@@ -34,7 +34,7 @@ void main() {
       width: 4,
       height: 2,
       y: CameraYuvPlane(
-        bytes: Uint8List.filled(8, 128),
+        bytes: Uint8List.fromList(List<int>.filled(8, 128)),
         rowStride: 4,
         pixelStride: 1,
       ),
