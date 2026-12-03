@@ -33,6 +33,7 @@ Uint8List cameraYuv420ToRgb({
       throw const FormatException('Invalid YUV camera plane');
     }
   }
+
   check(y, width, height);
   final chromaWidth = (width + 1) ~/ 2;
   final chromaHeight = (height + 1) ~/ 2;

@@ -9,7 +9,8 @@ import 'package:image/image.dart' as img;
 import 'package:vision_engine/vision_engine.dart' as vision;
 
 /// Reuse the existing local file staging policy. No remote model download.
-Future<String> stageCameraYoloModel(Uint8List bytes) => images.stageOnnxModel(bytes);
+Future<String> stageCameraYoloModel(Uint8List bytes) =>
+    images.stageOnnxModel(bytes);
 
 /// CPU-bound conversion and OpenCV DNN inference are off the UI isolate.
 /// The caller serializes requests and drops incoming camera frames while busy.
@@ -26,7 +27,11 @@ Future<CameraYoloResult> processCameraYoloFrame({
   return Isolate.run(() {
     final clock = Stopwatch()..start();
     final rgb = cameraYuv420ToRgb(
-      width: width, height: height, y: y, u: u, v: v,
+      width: width,
+      height: height,
+      y: y,
+      u: u,
+      v: v,
     );
     final output = vision.detectYoloRgb(
       rgb,
@@ -41,15 +46,20 @@ Future<CameraYoloResult> processCameraYoloFrame({
       for (var col = 0; col < width; col++) {
         final index = (row * width + col) * 3;
         image.setPixelRgb(
-          col, row, output.pixels[index],
-          output.pixels[index + 1], output.pixels[index + 2],
+          col,
+          row,
+          output.pixels[index],
+          output.pixels[index + 1],
+          output.pixels[index + 2],
         );
       }
     }
     final png = Uint8List.fromList(img.encodePng(image));
     clock.stop();
     return CameraYoloResult(
-      png: png, metadata: output.metadata, elapsedMs: clock.elapsedMilliseconds,
+      png: png,
+      metadata: output.metadata,
+      elapsedMs: clock.elapsedMilliseconds,
     );
   });
 }
