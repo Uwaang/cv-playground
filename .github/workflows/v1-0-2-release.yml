@@ -4,6 +4,9 @@ on:
   workflow_run:
     workflows: ['Platform Builds']
     types: [completed]
+  push:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -13,18 +16,20 @@ jobs:
   release:
     if: >-
       github.repository == 'Uwaang/cv-playground' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.event == 'push'
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 70
     permissions:
       contents: write
       actions: write
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
-      VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+      VERIFIED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Only tag exact green main containing merged PR 8
         shell: bash
@@ -33,6 +38,19 @@ jobs:
           repo="$GITHUB_REPOSITORY"
           current="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)"
           [ "$current" = "$VERIFIED_SHA" ] || { echo "main advanced; skip stale CI"; exit 0; }
+          # A PR's checks do not prove that the merged main commit passes.
+          # Poll only Platform Builds run against the exact main SHA.
+          verified=0
+          for attempt in $(seq 1 240); do
+            runs="$(gh api -X GET "repos/$repo/actions/runs" -f head_sha="$VERIFIED_SHA" -F per_page=100)"
+            outcome="$(jq -r --arg sha "$VERIFIED_SHA"               '[.workflow_runs[] | select(.name == "Platform Builds" and .head_sha == $sha and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.created_at) | last | .conclusion // "pending"' <<<"$runs")"
+            case "$outcome" in
+              success) verified=1; break ;;
+              failure|cancelled|timed_out|action_required) echo "Main CI: $outcome; refuse release" >&2; exit 1 ;;
+              *) sleep 15 ;;
+            esac
+          done
+          [ "$verified" = 1 ] || { echo "No green main Platform Builds; refuse release" >&2; exit 1; }
           pr="$(gh api "repos/$repo/pulls/8")"
           merged="$(jq -r .merged_at <<<"$pr")"
           merge_sha="$(jq -r .merge_commit_sha <<<"$pr")"
