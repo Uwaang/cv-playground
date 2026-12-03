@@ -217,7 +217,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
     unawaited(
       request
           .then((result) {
-            if (!mounted || epoch != _generation) return;
+            if (!mounted || epoch != _generation || _paused || operation != _operation) return;
             final stamp = _clock.elapsedMilliseconds;
             _completed++;
             if (stamp - _lastFpsMs >= 1000) {
@@ -235,7 +235,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
             });
           })
           .catchError((Object error) {
-            if (mounted && epoch == _generation) {
+            if (mounted && epoch == _generation && operation == _operation && !_paused) {
               setState(() => _error = 'OpenCV frame failed: $error');
             }
           })
