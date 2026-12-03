@@ -3,14 +3,12 @@ import 'dart:typed_data';
 
 import 'package:flutter_app/features/vision_demo/vision_camera_yolo_result.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_yuv.dart';
-import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart'
-    as images;
+import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart' as images;
 import 'package:image/image.dart' as img;
 import 'package:vision_engine/vision_engine.dart' as vision;
 
 /// Reuse the existing local file staging policy. No remote model download.
-Future<String> stageCameraYoloModel(Uint8List bytes) =>
-    images.stageOnnxModel(bytes);
+Future<String> stageCameraYoloModel(Uint8List bytes) => images.stageOnnxModel(bytes);
 
 /// CPU-bound conversion and OpenCV DNN inference are off the UI isolate.
 /// The caller serializes requests and drops incoming camera frames while busy.

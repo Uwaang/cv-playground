@@ -23,8 +23,7 @@ class VisionCameraPage extends StatefulWidget {
   State<VisionCameraPage> createState() => _VisionCameraPageState();
 }
 
-class _VisionCameraPageState extends State<VisionCameraPage>
-    with WidgetsBindingObserver {
+class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBindingObserver {
   CameraController? _controller;
   List<CameraDescription> _cameras = const [];
   int _cameraIndex = 0;
@@ -93,8 +92,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
         }
       }
     } on Object catch (error) {
-      if (mounted)
-        setState(() => _error = 'ONNX model selection failed: $error');
+      if (mounted) setState(() => _error = 'ONNX model selection failed: $error');
     }
   }
 
@@ -115,8 +113,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
         await previous.dispose();
       }
       if (_cameras.isEmpty) _cameras = await availableCameras();
-      if (_cameras.isEmpty)
-        throw StateError('No cameras found on this device.');
+      if (_cameras.isEmpty) throw StateError('No cameras found on this device.');
       final selected = cameraIndex ?? _cameraIndex;
       _cameraIndex = selected % _cameras.length;
       final controller = CameraController(
@@ -228,9 +225,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
             setState(() {
               _processed = result.png;
               _inferenceMetadata = result.metadata;
-              _inferenceMilliseconds = operation == VisionOperation.yolo
-                  ? result.elapsedMs
-                  : null;
+              _inferenceMilliseconds = operation == VisionOperation.yolo ? result.elapsedMs : null;
               _error = null;
             });
           })
@@ -262,8 +257,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
       _generation++;
       final old = _controller;
       _controller = null;
@@ -290,8 +284,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
 
   @override
   Widget build(BuildContext context) {
-    final supported =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final supported = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final controller = _controller;
     return Scaffold(
       appBar: AppBar(title: const Text('Live OpenCV camera')),
@@ -309,8 +302,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
                   DropdownButton<VisionOperation>(
                     value: _operation,
                     items: [
-                      for (final op in _liveOperations)
-                        DropdownMenuItem(value: op, child: Text(op.label)),
+                      for (final op in _liveOperations) DropdownMenuItem(value: op, child: Text(op.label)),
                     ],
                     onChanged: (op) {
                       if (op != null) {
@@ -323,18 +315,12 @@ class _VisionCameraPageState extends State<VisionCameraPage>
                   ),
                   IconButton(
                     tooltip: 'Switch camera',
-                    onPressed: _initializing || _cameras.length < 2
-                        ? null
-                        : () => _setup(cameraIndex: _cameraIndex + 1),
+                    onPressed: _initializing || _cameras.length < 2 ? null : () => _setup(cameraIndex: _cameraIndex + 1),
                     icon: const Icon(Icons.flip_camera_android),
                   ),
                   IconButton(
                     tooltip: _paused ? 'Resume' : 'Pause',
-                    onPressed:
-                        (controller?.value.isInitialized ?? false) &&
-                            !_initializing
-                        ? _togglePause
-                        : null,
+                    onPressed: (controller?.value.isInitialized ?? false) && !_initializing ? _togglePause : null,
                     icon: Icon(_paused ? Icons.play_arrow : Icons.pause),
                   ),
                 ],
@@ -342,17 +328,14 @@ class _VisionCameraPageState extends State<VisionCameraPage>
               if (_operation == VisionOperation.yolo) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: _processing || _initializing
-                      ? null
-                      : _chooseOnnxModel,
+                  onPressed: _processing || _initializing ? null : _chooseOnnxModel,
                   icon: const Icon(Icons.model_training),
                   label: Text(_modelName ?? 'Choose local YOLO .onnx'),
                 ),
                 const Text(
                   'Raw YOLOv8/YOLO11 640×640 ONNX on CPU; no model is bundled or uploaded.',
                 ),
-                if (_modelPath == null)
-                  const Text('Choose a model to start inference.'),
+                if (_modelPath == null) const Text('Choose a model to start inference.'),
               ],
               if (_initializing) const LinearProgressIndicator(),
               if (_error != null)
@@ -410,8 +393,7 @@ class _VisionCameraPageState extends State<VisionCameraPage>
                         ),
                 ),
               ),
-              if (_operation == VisionOperation.yolo &&
-                  _inferenceMilliseconds != null)
+              if (_operation == VisionOperation.yolo && _inferenceMilliseconds != null)
                 Text(
                   'Inference + encode: ${_inferenceMilliseconds}ms · $_inferenceMetadata',
                 ),
