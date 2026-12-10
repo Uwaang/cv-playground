@@ -4,9 +4,9 @@
 
 - **One application repository**: Flutter app and local Dart/C++ package.
 - **OpenCV source**: official `opencv/opencv` Git submodule at `third_party/opencv`, pinned to release **4.14.0** (commit `0654a42e19`). Do not directly edit upstream OpenCV.
-- **Compilation**: CMake builds OpenCV from source with `BUILD_SHARED_LIBS=OFF` and initial modules `core,imgproc`. The C++ FFI boundary is exported from one `vision_engine` shared library for platforms supporting that packaging model.
+- **Compilation**: CMake builds OpenCV from source with `BUILD_SHARED_LIBS=OFF`; the enabled module list is `BUILD_LIST` in `packages/vision_engine/native/CMakeLists.txt` (see the operation suite below). The C++ FFI boundary is exported from one `vision_engine` shared library for platforms supporting that packaging model.
 - **Initial dependency policy**: Disable Intel IPP and OpenCV Android example projects. These are optional for the first grayscale Canny smoke test and caused failures on the first Linux/Android Actions run.
-- **CMake header propagation**: The bundled build exposes the OpenCV core/imgproc public include directories explicitly to `vision_engine`; linking OpenCV's static targets alone did not expose those headers on several GitHub-hosted platforms.
+- **CMake header propagation**: The bundled build exposes the public include directory of every enabled OpenCV module explicitly to `vision_engine`; linking OpenCV's static targets alone did not expose those headers on several GitHub-hosted platforms.
 - **Generated headers**: OpenCV's generated `opencv2/opencv_modules.hpp` must also be reachable from the containing CMake build directory.
 - **Windows CRT**: Keep OpenCV static libraries and the shared engine on the same MSVC dynamic CRT (`/MD`) using `BUILD_WITH_STATIC_CRT=OFF`. Static OpenCV linking is separate from the C runtime linking choice.
 - **Native Assets logging**: The build hook uses an inherited logger level, rather than setting a named logger's level while hierarchical logging is disabled.
@@ -41,7 +41,7 @@ Change the submodule pointer in its own reviewable update. Test a normal native 
 
 ## Remote repository
 
-The cloned development workspace initially points at its source template as `template-upstream`. Create a distinct `Uwaang/cv-playground` GitHub repository and configure it as the new `origin` before pushing. Never push project changes to the source template.
+`origin` is `Uwaang/cv-playground`. The Flutter template this project was derived from is a separate repository: never push project changes to it.
 
 ## Expanded operation suite — Issue #4
 

@@ -131,9 +131,10 @@ private credentials come only from GitHub Actions secrets. The release refuses
 to build or publish if any is missing.
 
 One-time setup, tagging, private-key backup, and Obtainium steps belong in
-[Project setup](PROJECT_SETUP.md). The new workflow is currently untested
-until the first signed tag run; compile-only CI does not prove signing or
-on-device updates. CI-generated `.env*` values are placeholders; GitHub
+[Project setup](PROJECT_SETUP.md). Signed releases `v1.0.0` to `v1.0.2` were
+published by this workflow. Those were bootstrapped by one-time gate workflows
+that have since been removed. Release by pushing a version tag on a commit
+whose `main` CI is green. Compile-only CI does not prove on-device updates. CI-generated `.env*` values are placeholders; GitHub
 Releases APKs have no real Supabase OAuth configuration.
 
 Other operating systems are **not** distributed here. Future platform
