@@ -34,6 +34,8 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
   String? _error;
   String? _modelPath;
   String? _modelName;
+  int _modelRevision = 0;
+  bool _stagingModel = false;
   String _inferenceMetadata = '';
   int? _inferenceMilliseconds;
   Uint8List? _processed;
@@ -64,7 +66,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
   }
 
   Future<void> _chooseOnnxModel() async {
-    if (_processing || _initializing) return;
+    if (_stagingModel || _initializing) return;
     try {
       const types = XTypeGroup(label: 'ONNX model', extensions: ['onnx']);
       final selected = await openFile(acceptedTypeGroups: [types]);
@@ -73,26 +75,24 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
         throw const FormatException('Choose a YOLO .onnx file under 128 MB.');
       }
       final bytes = await selected.readAsBytes();
+      // Every selection is staged to the same file, so stop submitting YOLO
+      // frames while it is rewritten and drop results of the previous model.
+      // Do not bump _generation here: the picker pauses and resumes the app,
+      // and a concurrent _setup() would treat its own epoch as stale and stop.
+      _stagingModel = true;
+      _modelRevision++;
       final path = await yolo.stageCameraYoloModel(bytes);
       if (!mounted) return;
-      _generation++;
       setState(() {
         _modelPath = path;
         _modelName = selected.name;
         _error = null;
         _processed = null;
       });
-      // A new epoch makes existing camera stream callbacks stale.
-      final old = _controller;
-      if (old != null && old.value.isStreamingImages) {
-        await old.stopImageStream();
-        if (mounted) {
-          final epoch = _generation;
-          await old.startImageStream((frame) => _onFrame(frame, epoch));
-        }
-      }
     } on Object catch (error) {
       if (mounted) setState(() => _error = 'ONNX model selection failed: $error');
+    } finally {
+      _stagingModel = false;
     }
   }
 
@@ -152,10 +152,18 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     }
   }
 
+  /// Whether a finished frame still matches what the user is looking at.
+  bool _isCurrent(int epoch, VisionOperation operation, int modelRevision) =>
+      mounted &&
+      epoch == _generation &&
+      !_paused &&
+      operation == _operation &&
+      (operation != VisionOperation.yolo || modelRevision == _modelRevision);
+
   void _onFrame(CameraImage frame, int epoch) {
     if (_processing || _paused || !mounted || epoch != _generation) return;
     final operation = _operation;
-    if (operation == VisionOperation.yolo && _modelPath == null) return;
+    if (operation == VisionOperation.yolo && (_modelPath == null || _stagingModel)) return;
     final now = _clock.elapsedMilliseconds;
     if (now - _lastSubmitMs < (operation == VisionOperation.yolo ? 500 : 120)) {
       return;
@@ -182,6 +190,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     final height = frame.height;
     final rowStride = plane.bytesPerRow;
     final pixelStride = plane.bytesPerPixel ?? 1;
+    final modelRevision = _modelRevision;
     final Future<CameraYoloResult> request;
     if (operation == VisionOperation.yolo) {
       CameraYuvPlane snapshot(Plane p) => CameraYuvPlane(
@@ -214,7 +223,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     unawaited(
       request
           .then((result) {
-            if (!mounted || epoch != _generation || _paused || operation != _operation) return;
+            if (!_isCurrent(epoch, operation, modelRevision)) return;
             final stamp = _clock.elapsedMilliseconds;
             _completed++;
             if (stamp - _lastFpsMs >= 1000) {
@@ -230,7 +239,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
             });
           })
           .catchError((Object error) {
-            if (mounted && epoch == _generation && operation == _operation && !_paused) {
+            if (_isCurrent(epoch, operation, modelRevision)) {
               setState(() => _error = 'OpenCV frame failed: $error');
             }
           })
@@ -328,7 +337,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
               if (_operation == VisionOperation.yolo) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: _processing || _initializing ? null : _chooseOnnxModel,
+                  onPressed: _initializing ? null : _chooseOnnxModel,
                   icon: const Icon(Icons.model_training),
                   label: Text(_modelName ?? 'Choose local YOLO .onnx'),
                 ),
@@ -399,7 +408,8 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                 ),
               const SizedBox(height: 8),
               const Text(
-                'The preview is direct from the camera; the result is sampled grayscale OpenCV output. '
+                'The preview is direct from the camera; the result is sampled OpenCV output '
+                '(grayscale, or color boxes for YOLO). '
                 'This is a correctness-first CPU pipeline, not a 30 FPS production renderer.',
               ),
             ],

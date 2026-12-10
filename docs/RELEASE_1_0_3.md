@@ -6,7 +6,7 @@
 - Convert CameraImage YUV_420_888 to RGB888 respecting plane row/pixel stride; run existing C++ OpenCV DNN on CPU via a worker isolate, draw annotated boxes, and display the result below the camera preview.
 - Backpressure: at most one in-flight inference request. Sample no more than ~2 requested frames/second; actual throughput depends on phone/model.
 - Show processed FPS, inference + PNG encode latency, and detection metadata. Preserve grayscale camera operations.
-- Cache the OpenCV model for consecutive frames when path, file size and mtime have not changed. Model inference is mutex-serialized to avoid sharing one cv::dnn::Net concurrently.
+- Cache the OpenCV model for consecutive frames when path, file size and mtime have not changed. Choosing another model pauses YOLO submissions while it is staged and discards results computed with the previous model. Model inference is mutex-serialized to avoid sharing one cv::dnn::Net concurrently.
 
 ## Acceptance / risks
 - [ ] CI: Flutter format, analyze/tests, 7-platform matrix, Web fallback and native C++ build.
