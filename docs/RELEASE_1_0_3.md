@@ -13,5 +13,5 @@
 - [ ] Test on Android device: select compatible .onnx, camera front/back, YUV color correctness, rotation/mirroring, boxes/labels and model switching.
 - [ ] Check multiple minutes of CPU and temperature behavior, errors with invalid model and background/foreground transitions.
 - [ ] Publish signed v1.0.3 only after review and verification; check Obtainium v1.0.2 → v1.0.3.
-- This is a simple result-image demo, **not an overlay geometrically aligned onto CameraPreview**; device orientation remains to be validated.
+- Frames are rotated by the camera sensor orientation and device orientation (and mirrored for the front camera) before OpenCV, so the result image has the same orientation as CameraPreview and YOLO sees upright objects. It is still a separate result image, **not an overlay drawn onto CameraPreview**; check orientation on a device for each lens and rotation.
 - No ORT in this release; it is planned for v1.1.0.

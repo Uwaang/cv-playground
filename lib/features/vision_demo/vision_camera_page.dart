@@ -4,6 +4,8 @@ import 'package:camera/camera.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_app/features/vision_demo/vision_camera_pixels.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_processor_native.dart'
     if (dart.library.js_interop) 'vision_camera_processor_web.dart'
     as processing;
@@ -39,12 +41,20 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
   String _inferenceMetadata = '';
   int? _inferenceMilliseconds;
   Uint8List? _processed;
+  double _processedAspect = 3 / 4;
   VisionOperation _operation = VisionOperation.canny;
   final Stopwatch _clock = Stopwatch()..start();
   int _lastSubmitMs = 0;
   int _completed = 0;
   int _lastFpsMs = 0;
   double _fps = 0;
+
+  static const _deviceDegrees = {
+    DeviceOrientation.portraitUp: 0,
+    DeviceOrientation.landscapeLeft: 90,
+    DeviceOrientation.portraitDown: 180,
+    DeviceOrientation.landscapeRight: 270,
+  };
 
   static const _liveOperations = [
     VisionOperation.canny,
@@ -191,6 +201,16 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     final rowStride = plane.bytesPerRow;
     final pixelStride = plane.bytesPerPixel ?? 1;
     final modelRevision = _modelRevision;
+    // CameraPreview rotates the sensor image for display; rotate the frame
+    // the same way so the OpenCV output matches it.
+    final camera = _cameras[_cameraIndex];
+    final frontFacing = camera.lensDirection == CameraLensDirection.front;
+    final rotation = cameraFrameRotation(
+      sensorOrientation: camera.sensorOrientation,
+      deviceDegrees: _deviceDegrees[_controller?.value.deviceOrientation] ?? 0,
+      frontFacing: frontFacing,
+    );
+    final aspect = rotation % 180 == 0 ? width / height : height / width;
     final Future<CameraYoloResult> request;
     if (operation == VisionOperation.yolo) {
       CameraYuvPlane snapshot(Plane p) => CameraYuvPlane(
@@ -205,6 +225,8 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
         u: snapshot(frame.planes[1]),
         v: snapshot(frame.planes[2]),
         modelPath: _modelPath!,
+        rotation: rotation,
+        mirror: frontFacing,
       );
     } else {
       request = processing
@@ -215,6 +237,8 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
             rowStride: rowStride,
             pixelStride: pixelStride,
             operation: operation,
+            rotation: rotation,
+            mirror: frontFacing,
           )
           .then(
             (png) => CameraYoloResult(png: png, metadata: '', elapsedMs: 0),
@@ -233,6 +257,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
             }
             setState(() {
               _processed = result.png;
+              _processedAspect = aspect;
               _inferenceMetadata = result.metadata;
               _inferenceMilliseconds = operation == VisionOperation.yolo ? result.elapsedMs : null;
               _error = null;
@@ -368,11 +393,10 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
+              // CameraPreview sizes itself for the current orientation;
+              // a fixed landscape box would distort it in portrait.
               if (controller != null && controller.value.isInitialized)
-                AspectRatio(
-                  aspectRatio: controller.value.aspectRatio,
-                  child: CameraPreview(controller),
-                )
+                CameraPreview(controller)
               else
                 const SizedBox(
                   height: 200,
@@ -385,7 +409,7 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
               ),
               const SizedBox(height: 8),
               AspectRatio(
-                aspectRatio: 4 / 3,
+                aspectRatio: _processedAspect,
                 child: ColoredBox(
                   color: Colors.black,
                   child: _processed == null

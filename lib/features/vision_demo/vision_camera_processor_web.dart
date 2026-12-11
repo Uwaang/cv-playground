@@ -8,4 +8,6 @@ Future<Uint8List> processCameraGrayFrame(
   required int rowStride,
   required int pixelStride,
   required VisionOperation operation,
+  int rotation = 0,
+  bool mirror = false,
 }) => Future.error(UnsupportedError('Android camera only'));

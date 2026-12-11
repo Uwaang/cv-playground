@@ -13,4 +13,6 @@ Future<CameraYoloResult> processCameraYoloFrame({
   required String modelPath,
   double confidence = 40,
   double nms = 45,
+  int rotation = 0,
+  bool mirror = false,
 }) => Future.error(UnsupportedError('Android camera only'));

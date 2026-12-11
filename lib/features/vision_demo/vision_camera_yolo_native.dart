@@ -1,6 +1,7 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter_app/features/vision_demo/vision_camera_pixels.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_yolo_result.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_yuv.dart';
 import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart' as images;
@@ -21,6 +22,8 @@ Future<CameraYoloResult> processCameraYoloFrame({
   required String modelPath,
   double confidence = 40,
   double nms = 45,
+  int rotation = 0,
+  bool mirror = false,
 }) {
   return Isolate.run(() {
     final clock = Stopwatch()..start();
@@ -31,18 +34,29 @@ Future<CameraYoloResult> processCameraYoloFrame({
       u: u,
       v: v,
     );
-    final output = vision.detectYoloRgb(
+    // Rotate before inference so YOLO sees upright objects, as on screen.
+    final upright = orientPixels(
       rgb,
       width: width,
       height: height,
+      channels: 3,
+      rotation: rotation,
+      mirror: mirror,
+    );
+    final outWidth = upright.width;
+    final outHeight = upright.height;
+    final output = vision.detectYoloRgb(
+      upright.pixels,
+      width: outWidth,
+      height: outHeight,
       confidence: confidence,
       nms: nms,
       modelPath: modelPath,
     );
-    final image = img.Image(width: width, height: height);
-    for (var row = 0; row < height; row++) {
-      for (var col = 0; col < width; col++) {
-        final index = (row * width + col) * 3;
+    final image = img.Image(width: outWidth, height: outHeight);
+    for (var row = 0; row < outHeight; row++) {
+      for (var col = 0; col < outWidth; col++) {
+        final index = (row * outWidth + col) * 3;
         image.setPixelRgb(
           col,
           row,
