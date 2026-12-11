@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <filesystem>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -81,9 +83,28 @@ int detectYolo(const cv::Mat& source, cv::Mat& output,
                const char* path, double confidence_percent,
                double nms_percent, std::string& details) {
   if (!path || !path[0]) return -1;
-  auto net = cv::dnn::readNetFromONNX(path);
-  net.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
-  net.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);
+  // Keep a single in-process CPU model warm for repeated live frames.
+  // OpenCV Net::setInput/forward is not safe for concurrent callers, so the
+  // lock is held through the full prediction and annotation operation.
+  static std::mutex model_mutex;
+  static cv::dnn::Net cached_net;
+  static std::string cached_path;
+  static std::filesystem::file_time_type cached_mtime{};
+  static uintmax_t cached_size = 0;
+  std::lock_guard<std::mutex> lock(model_mutex);
+  const auto mtime = std::filesystem::last_write_time(path);
+  const auto size = std::filesystem::file_size(path);
+  if (cached_net.empty() || cached_path != path ||
+      cached_mtime != mtime || cached_size != size) {
+    cv::dnn::Net replacement = cv::dnn::readNetFromONNX(path);
+    replacement.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
+    replacement.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);
+    cached_net = std::move(replacement);
+    cached_path = path;
+    cached_mtime = mtime;
+    cached_size = size;
+  }
+  auto& net = cached_net;
   constexpr int kInputSize = 640;
   cv::Mat bgr;
   if (source.channels() == 1)

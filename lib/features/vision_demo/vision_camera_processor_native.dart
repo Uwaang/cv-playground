@@ -13,20 +13,33 @@ Future<Uint8List> processCameraGrayFrame(
   required int rowStride,
   required int pixelStride,
   required VisionOperation operation,
+  int rotation = 0,
+  bool mirror = false,
 }) => Isolate.run(() {
-  final gray = compactLumaPlane(plane, width: width, height: height, rowStride: rowStride, pixelStride: pixelStride);
-  final output = vision.processGray(
-    gray,
+  final compact = compactLumaPlane(plane, width: width, height: height, rowStride: rowStride, pixelStride: pixelStride);
+  // Match CameraPreview: OpenCV sees the frame as it is shown on screen.
+  final upright = orientPixels(
+    compact,
     width: width,
     height: height,
+    channels: 1,
+    rotation: rotation,
+    mirror: mirror,
+  );
+  final outWidth = upright.width;
+  final outHeight = upright.height;
+  final output = vision.processGray(
+    upright.pixels,
+    width: outWidth,
+    height: outHeight,
     operation: operation.id,
     parameterA: operation.defaultA,
     parameterB: operation.defaultB,
   );
-  final png = img.Image(width: width, height: height);
-  for (var y = 0; y < height; y++) {
-    for (var x = 0; x < width; x++) {
-      final intensity = output.pixels[y * width + x];
+  final png = img.Image(width: outWidth, height: outHeight);
+  for (var y = 0; y < outHeight; y++) {
+    for (var x = 0; x < outWidth; x++) {
+      final intensity = output.pixels[y * outWidth + x];
       png.setPixelRgb(x, y, intensity, intensity, intensity);
     }
   }
