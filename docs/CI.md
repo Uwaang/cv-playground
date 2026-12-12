@@ -111,7 +111,8 @@ engine or silently skip Flutter tests to bypass native compilation.
 
 Release pipeline: `.github/workflows/release-android.yml`. It is intentionally
 **separate** from the seven-platform compile-only CI. It triggers only for
-`vMAJOR.MINOR.PATCH` tags whose commit is already on `main`, and creates a
+`vMAJOR.MINOR.PATCH` tags whose commit is already on `main`, or for a manual
+run from `main` with a `version` input, and creates a
 GitHub Release containing exactly one installable, signed APK named
 `cv-playground-vMAJOR.MINOR.PATCH.apk`. The GitHub token has release write access
 only in this tag job. No release is published on pull requests.
@@ -134,8 +135,18 @@ to build or publish if any is missing.
 One-time setup, tagging, private-key backup, and Obtainium steps belong in
 [Project setup](PROJECT_SETUP.md). Signed releases `v1.0.0` to `v1.0.2` were
 published by this workflow. Those were bootstrapped by one-time gate workflows
-that have since been removed. Release by pushing a version tag on a commit
-whose `main` CI is green. Compile-only CI does not prove on-device updates. CI-generated `.env*` values are placeholders; GitHub
+that have since been removed.
+
+Two ways to release:
+- **Manual run with a version** (no local git needed): Run workflow from
+  `main` and enter `1.0.4`. It refuses an existing tag and refuses unless
+  `Platform Builds` for that exact `main` commit finished successfully. The
+  tag is created by the workflow's `GITHUB_TOKEN` only **after** the signed
+  APK is built and verified, so a failed build leaves no tag. A token-created
+  tag does not start the workflow again.
+- **Push a tag** `vX.Y.Z` on a green `main` commit. A manual run from an
+  existing tag with an empty version rebuilds it and replaces the APK of its
+  Release; use this to recover if publishing failed after tagging. Compile-only CI does not prove on-device updates. CI-generated `.env*` values are placeholders; GitHub
 Releases APKs have no real Supabase OAuth configuration.
 
 Other operating systems are **not** distributed here. Future platform

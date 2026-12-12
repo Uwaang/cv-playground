@@ -42,11 +42,14 @@ The inherited `extras/secrets` SOPS/age fixtures and Makefile decrypt/deploy com
    - `CV_ANDROID_STORE_PASSWORD`: store password
    - `CV_ANDROID_KEY_ALIAS`: alias (`cv-playground` in the example)
    - `CV_ANDROID_KEY_PASSWORD`: private-key password
-4. After merging the feature PR into `main`, create and push the **first**
-   tag at the current `main` commit, e.g.
-   `git checkout main && git pull --ff-only && git tag v1.0.0 && git push origin v1.0.0`.
-   The tag triggers **Android Release (GitHub Releases / Obtainium)**. Later,
-   increment the tag: `v1.0.1`, `v1.0.2`, etc.
+4. After merging into `main` and waiting for its **Platform Builds** to pass,
+   open **Actions → Android Release (GitHub Releases / Obtainium) → Run
+   workflow**, keep **Use workflow from: main**, and enter the new version
+   (e.g. `1.0.4`). The workflow checks that main CI passed, builds and
+   verifies the signed APK, then creates the `v1.0.4` tag and Release.
+   Pushing a tag yourself still works:
+   `git checkout main && git pull --ff-only && git tag v1.0.4 && git push origin v1.0.4`.
+   Increment the version for every release; never reuse a published one.
 5. Verify the GitHub Actions release job succeeded, then download the signed
    `.apk` from [GitHub Releases](https://github.com/Uwaang/cv-playground/releases).
    In **Obtainium**, add `https://github.com/Uwaang/cv-playground` as the

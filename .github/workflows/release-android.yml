@@ -7,6 +7,11 @@ on:
     tags:
       - 'v[0-9]*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version such as 1.0.4. Run from main: tags main once its Platform Builds passed. Leave empty when running from an existing tag.'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -22,6 +27,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      # Read the Platform Builds result before tagging from a version input.
+      actions: read
     env:
       FLUTTER_TEMPLATE_COMPILE_ONLY: '1'
       CV_ANDROID_KEYSTORE_B64: ${{ secrets.CV_ANDROID_KEYSTORE_B64 }}
@@ -42,9 +49,45 @@ jobs:
             echo "Refusing to publish a tag that is not merged into main" >&2
             exit 1
           }
+      - name: Resolve release tag
+        id: tag
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -n "$INPUT_VERSION" ]; then
+            if [ "$GITHUB_REF" != refs/heads/main ]; then
+              echo "A version input releases main: run this workflow from the main branch." >&2
+              exit 1
+            fi
+            tag="v${INPUT_VERSION#v}"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              echo "$tag already exists. Published versions are never re-tagged." >&2
+              exit 1
+            fi
+            # Only release a main commit whose full compile matrix passed.
+            ci="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/platform-builds.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"')"
+            if [ "$ci" != "completed success" ]; then
+              echo "Platform Builds for $GITHUB_SHA is '${ci:-missing}', not 'completed success'. Wait for main CI and run again." >&2
+              exit 1
+            fi
+            echo "create=true" >> "$GITHUB_OUTPUT"
+          elif [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
+            tag="$GITHUB_REF_NAME"
+            echo "create=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Run from a version tag, or from main with a version input." >&2
+            exit 1
+          fi
+          echo "name=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $tag at $GITHUB_SHA"
       - name: Validate semantic version and Android versionCode
         id: version
-        run: python3 tool/android_release_version.py "$GITHUB_REF_NAME" --github-output "$GITHUB_OUTPUT"
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.name }}
+        run: python3 tool/android_release_version.py "$RELEASE_TAG" --github-output "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -91,22 +134,35 @@ jobs:
           build_tools="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)"
           "$build_tools/apksigner" verify --print-certs "$apk"
           sha256sum "$apk"
+      - name: Create the version tag on the tested main commit
+        if: steps.tag.outputs.create == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.tag.outputs.name }}
+        # Created only after a signed APK was built and verified, so a failed
+        # build leaves no tag behind. A GITHUB_TOKEN tag does not start this
+        # workflow a second time.
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA" --jq .ref
       - name: Publish single APK in GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ steps.version.outputs.name }}
+          RELEASE_TAG: ${{ steps.tag.outputs.name }}
         run: |
           set -euo pipefail
           apk="dist/cv-playground-v${RELEASE_VERSION}.apk"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$apk" --clobber
           else
-            notes=".github/release-notes/${GITHUB_REF_NAME}.md"
+            notes=".github/release-notes/${RELEASE_TAG}.md"
             if [ -f "$notes" ]; then
-              gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag \
+              gh release create "$RELEASE_TAG" "$apk" --verify-tag \
                 --title "CV Playground ${RELEASE_VERSION}" --notes-file "$notes"
             else
-              gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag \
+              gh release create "$RELEASE_TAG" "$apk" --verify-tag \
                 --title "CV Playground ${RELEASE_VERSION}" --generate-notes
             fi
           fi
