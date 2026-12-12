@@ -14,7 +14,7 @@
 - **Dart integration**: `packages/vision_engine` contains `hook/build.dart` and a C ABI accessed through Dart `@Native` declarations. The native-assets CMake adapter is experimental: platform builds must verify hook output, packaging, and runtime loading before the app depends on it.
 - **Current algorithm**: The new Flutter Image Playground picks PNG/JPEG with `file_selector`, downsizes to a maximum dimension of 1024 pixels, converts to grayscale in a Dart Isolate, and calls Canny through the C ABI. This is **not** a zero-copy real-time camera pipeline.
 - **Web**: The page supports selecting and previewing an image, but native Canny is unavailable; WebAssembly OpenCV requires a separate bridge.
-- **Camera**: Flutter-first when implemented, only add native camera capture if performance tests justify it.
+- **Camera**: Android-only live camera through the Flutter `camera` plugin (v1.0.2 grayscale operations, v1.0.3 local YOLO ONNX). Frames are sampled and copied into a worker isolate; see [v1.0.2](RELEASE_1_0_2.md) and [v1.0.3](RELEASE_1_0_3.md). Only add native camera capture if performance tests justify it.
 - **ORT/Web**: not yet integrated. Web requires a separate WASM-compatible bridge; native `dart:ffi` cannot run in browsers.
 
 ## Source and build
@@ -78,6 +78,7 @@ licenses for any third-party weights: Ultralytics YOLO models can be subject
 to AGPL-3.0 or a commercial Enterprise license.
 
 Web is preview-only: C++ Native Assets are not executed in JavaScript/WASM
-builds. Camera capture, live video, real calibration, and ONNX Runtime are
-separate future features. Native CI, Dart FFI smoke, real images and a real
+builds. Live camera processing is Android-only (see Camera above); video
+files, temporal tracking, real calibration, and ONNX Runtime are separate
+future features. Native CI, Dart FFI smoke, real images and a real
 ONNX model are required before this proposed suite can be called verified.
