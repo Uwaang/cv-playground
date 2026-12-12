@@ -106,6 +106,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Reuse Gradle dependencies: uncached runs re-download everything and
+          # have failed on Maven Central HTTP 429 (Too Many Requests).
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
