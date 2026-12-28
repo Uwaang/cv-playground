@@ -91,10 +91,11 @@ in the app yet. Version sequencing stays in
 
 ### Runtime
 
-Use **ONNX Runtime (ORT)** as the model runtime on every platform and keep
-OpenCV for classical operations and pre/post-processing. One ONNX file and one
-post-processing path can then be reused, and only the ORT execution provider
-(EP) changes. OpenCV DNN stays as the reference backend until the comparison
+Use **ONNX Runtime (ORT)** as the model runtime everywhere except accelerated
+Android, which uses **LiteRT**. Keep OpenCV for classical operations and
+pre/post-processing. ORT platforms share one ONNX file and only change the
+execution provider (EP); Android needs a converted model, but pre- and
+post-processing stay shared. OpenCV DNN stays as the reference backend until the comparison
 in v1.1.0 is done.
 
 | Platform | First accelerator | Fallback | Notes |
@@ -103,13 +104,25 @@ in v1.1.0 is done.
 | Windows, Linux | WebGPU plugin EP (Direct3D 12 / Vulkan) | CPU | Any GPU vendor, no vendor SDK; plugin wheels are about 7-18 MB |
 | Windows, Linux with NVIDIA | CUDA EP, opt-in | WebGPU, CPU | GPU wheels are about 160-310 MB before CUDA/cuDNN; not in the default package |
 | iOS, macOS | CoreML EP, MLProgram format | CPU | Covers GPU and Neural Engine; compute-unit choice is a hint |
-| Android, Snapdragon | QNN EP (NPU) | CPU | Needs quantized models and Qualcomm runtime libraries |
-| Android, other SoCs | WebGPU EP (Vulkan) spike | CPU | Documented as supported, but we found no prebuilt Android package |
+| Android NPU | LiteRT, vendor NPU (Samsung, Qualcomm, MediaTek, Google Tensor) | LiteRT GPU, CPU | `.tflite` models; needs vendor runtime libraries |
+| Android GPU | LiteRT GPU | CPU | Prebuilt, no Vulkan build of our own |
 
+- **Android is the exception to "ORT everywhere"** because of the test device.
+  Korean retail Galaxy S26 and S26+ are reported to use the Exynos 2600 (the
+  Ultra uses Snapdragon). The ORT QNN EP is Qualcomm-only and we found no ORT EP
+  for Exynos NPUs, while LiteRT documents Exynos 2500 and 2600 support. The
+  LiteRT AAR 2.5.0 is about 8.5 MB; ORT Android 1.32.0 is about 59 MB (all ABIs).
+- **Open risk on the S26 GPU**: a LiteRT-LM issue reports GPU initialization
+  failing on the Exynos 2600 (Xclipse 960). Test it before relying on it.
+- **Building the ORT WebGPU (Vulkan) EP for Android ourselves is on hold.** It is
+  documented as supported, but we found no prebuilt package. Reconsider only if
+  LiteRT GPU and NPU both fail on the test device.
 - **NNAPI is not used**: deprecated since Android 15.
-- **LiteRT** is the alternative for Android if the WebGPU spike fails. It
-  supports GPU and Qualcomm/MediaTek/Google Tensor NPUs, but needs separate
-  `.tflite` models.
+- **iPhone GPU**: CoreML selects it with `CPUAndGPU`; compare it with
+  `CPUAndNeuralEngine` and `ALL` on a device. LiteRT with Metal is the alternative.
+- **TensorRT** is NVIDIA's inference optimizer. The ORT TensorRT RTX EP needs an
+  RTX 30-series or newer GPU and is about 200 MB. If NVIDIA-specific
+  acceleration is wanted on RTX PCs, compare it with CUDA before choosing one.
 - **Triton Inference Server is not a local accelerator.** It is a server that
   clients call over HTTP/gRPC. Treat it as a possible later "remote inference"
   option: it needs a hosted GPU, authentication, and sending images off device.
@@ -136,7 +149,7 @@ has to be reviewed before larger models are supported.
 ### Steps
 
 1. **v1.1.0**: ORT CPU backend next to OpenCV DNN, a session-based C ABI
-   (create, run, destroy) with named float tensors, Depth Anything V2 Small as
+   (create, run, destroy) with named float tensors that LiteRT can also implement, Depth Anything V2 Small as
    the first non-YOLO model, and a same-model latency/memory/output comparison.
 2. **v1.2.0**: first accelerator on each of Web, desktop and Android. Always
    show the EP that is really active and fall back to CPU on failure.
