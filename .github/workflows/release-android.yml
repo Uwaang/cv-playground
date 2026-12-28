@@ -120,7 +120,9 @@ jobs:
           RELEASE_CODE: ${{ steps.version.outputs.code }}
         run: |
           set -euo pipefail
+          # x86_64 only serves emulators and would add about 45 MB of ONNX Runtime.
           flutter build apk --release -t lib/main_production.dart --flavor production \
+            --target-platform android-arm,android-arm64 \
             --build-name "$RELEASE_VERSION" --build-number "$RELEASE_CODE"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-production-release.apk \

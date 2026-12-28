@@ -147,7 +147,9 @@ Two ways to release:
 - **Push a tag** `vX.Y.Z` on a green `main` commit. A manual run from an
   existing tag with an empty version rebuilds it and replaces the APK of its
   Release; use this to recover if publishing failed after tagging. Compile-only CI does not prove on-device updates. CI-generated `.env*` values are placeholders; GitHub
-Releases APKs have no real Supabase OAuth configuration.
+Releases APKs have no real Supabase OAuth configuration. From v1.1.0 they contain
+only ARM code (`arm64-v8a`, `armeabi-v7a`), so use a CI or local build on x86_64
+emulators.
 
 Other operating systems are **not** distributed here. Future platform
 workflows can attach their assets to the same `vMAJOR.MINOR.PATCH` GitHub

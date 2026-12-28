@@ -13,5 +13,5 @@
 - [ ] Android device: download, cancel and delete the model; depth on an image and on both cameras; YOLO with each runtime; compare runtimes; offline error.
 - [ ] Android device: icon in round and square launcher masks, splash in light and dark mode.
 - [ ] Several minutes of live depth: temperature and memory.
-- [ ] The APK grows because ONNX Runtime adds about 36 MB (uncompressed) per ABI.
+- [ ] The release APK drops x86_64 (emulators only). ONNX Runtime still adds about 36 MB for arm64 and 26 MB for 32-bit ARM; record the final size.
 - [ ] Publish signed v1.1.0 only after review; check Obtainium v1.0.3 → v1.1.0.
