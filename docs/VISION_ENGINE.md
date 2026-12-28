@@ -82,3 +82,68 @@ builds. Live camera processing is Android-only (see Camera above); video
 files, temporal tracking, real calibration, and ONNX Runtime are separate
 future features. Native CI, Dart FFI smoke, real images and a real
 ONNX model are required before this proposed suite can be called verified.
+
+## Accelerated inference plan (proposed, not implemented)
+
+Status: proposal, last checked 2026-12-28. Nothing in this section is available
+in the app yet. Version sequencing stays in
+[issue #9](https://github.com/Uwaang/cv-playground/issues/9).
+
+### Runtime
+
+Use **ONNX Runtime (ORT)** as the model runtime on every platform and keep
+OpenCV for classical operations and pre/post-processing. One ONNX file and one
+post-processing path can then be reused, and only the ORT execution provider
+(EP) changes. OpenCV DNN stays as the reference backend until the comparison
+in v1.1.0 is done.
+
+| Platform | First accelerator | Fallback | Notes |
+| --- | --- | --- | --- |
+| Web | `onnxruntime-web`, WebGPU EP | WASM CPU | Separate JavaScript bridge; `dart:ffi` is unavailable |
+| Windows, Linux | WebGPU plugin EP (Direct3D 12 / Vulkan) | CPU | Any GPU vendor, no vendor SDK; plugin wheels are about 7-18 MB |
+| Windows, Linux with NVIDIA | CUDA EP, opt-in | WebGPU, CPU | GPU wheels are about 160-310 MB before CUDA/cuDNN; not in the default package |
+| iOS, macOS | CoreML EP, MLProgram format | CPU | Covers GPU and Neural Engine; compute-unit choice is a hint |
+| Android, Snapdragon | QNN EP (NPU) | CPU | Needs quantized models and Qualcomm runtime libraries |
+| Android, other SoCs | WebGPU EP (Vulkan) spike | CPU | Documented as supported, but we found no prebuilt Android package |
+
+- **NNAPI is not used**: deprecated since Android 15.
+- **LiteRT** is the alternative for Android if the WebGPU spike fails. It
+  supports GPU and Qualcomm/MediaTek/Google Tensor NPUs, but needs separate
+  `.tflite` models.
+- **Triton Inference Server is not a local accelerator.** It is a server that
+  clients call over HTTP/gRPC. Treat it as a possible later "remote inference"
+  option: it needs a hosted GPU, authentication, and sending images off device.
+- **Windows ML** is a later option for Windows NPUs; its hardware EPs need
+  Windows 11 24H2 or newer.
+
+### Models
+
+| Task | First candidate | License (upstream card) | Size |
+| --- | --- | --- | --- |
+| Depth | Depth Anything V2 Small | Apache-2.0 (Small only) | 99 MB fp32, 50 MB fp16, 27 MB int8 |
+| Instance segmentation | RF-DETR Seg Nano | Apache-2.0 | 134 MB safetensors; ONNX export to verify |
+| Tap to segment | MobileSAM | Apache-2.0 (to verify upstream) | about 44 MB encoder + decoder |
+| Super resolution | Real-ESRGAN General x4v3 | BSD-3-Clause | about 5 MB |
+| Object removal | LaMa | Apache-2.0 code; weights to verify | 208 MB fp32 |
+
+Full text-to-image is out of scope for now: SD-Turbo's fp16 weights are about
+2.6 GB in total and FLUX.2 klein 4B is about 16 GB. Super resolution and
+object removal are the first generative-style features instead.
+
+Weights stay out of the repository and the APK. The present 128 MB model limit
+has to be reviewed before larger models are supported.
+
+### Steps
+
+1. **v1.1.0**: ORT CPU backend next to OpenCV DNN, a session-based C ABI
+   (create, run, destroy) with named float tensors, Depth Anything V2 Small as
+   the first non-YOLO model, and a same-model latency/memory/output comparison.
+2. **v1.2.0**: first accelerator on each of Web, desktop and Android. Always
+   show the EP that is really active and fall back to CPU on failure.
+3. **v1.3.0**: segmentation and tap to segment; CoreML once an Apple device is
+   available for testing.
+4. **v1.4.0**: super resolution and object removal.
+
+CI only proves that these backends compile: hosted runners have no phone NPU
+and normally no usable GPU. Each accelerator needs a recorded run on a real
+device before the documentation calls it supported.
