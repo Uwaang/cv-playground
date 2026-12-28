@@ -76,3 +76,8 @@ release_artifacts/
 /macos/Runner/GoogleService-Info.plist
 /ci-artifacts/
 __pycache__/
+
+# Local vision_engine test and native build output
+/packages/vision_engine/build/
+/packages/vision_engine/native/build/
+/packages/vision_engine/pubspec.lock

@@ -1,4 +1,5 @@
 /// Stable operation identifiers shared with vision_engine_process_gray.
+/// Operations that need a model run on RGB through vision_engine_infer_rgb.
 enum VisionOperation {
   canny(
     0,
@@ -234,7 +235,7 @@ enum VisionOperation {
   ),
   yolo(
     31,
-    'YOLO ONNX detection (CPU)',
+    'YOLO ONNX detection',
     'Deep learning',
     needsModel: true,
     aLabel: 'Confidence %',
@@ -243,6 +244,16 @@ enum VisionOperation {
     bLabel: 'NMS %',
     defaultB: 45,
     bMax: 100,
+  ),
+  depth(
+    37,
+    'Depth Anything V2',
+    'Deep learning',
+    needsModel: true,
+    aLabel: 'Model input size',
+    defaultA: 392,
+    aMax: 518,
+    bMax: 0,
   ),
   exposureFusion(
     32,

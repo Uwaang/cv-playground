@@ -9,6 +9,8 @@ import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.d
     if (dart.library.js_interop) 'vision_canny_processor_web.dart'
     as processor;
 import 'package:flutter_app/features/vision_demo/vision_image_viewer.dart';
+import 'package:flutter_app/features/vision_demo/vision_model_download.dart';
+import 'package:flutter_app/features/vision_demo/vision_models.dart';
 import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 
 @RoutePage()
@@ -26,6 +28,9 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
   String? _secondName;
   String? _modelPath;
   String? _modelName;
+  String? _depthModelPath;
+  VisionRuntime _yoloRuntime = VisionRuntime.openCv;
+  String? _comparison;
   VisionResult? _result;
   String? _error;
   bool _busy = false;
@@ -41,7 +46,13 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
     uniformTypeIdentifiers: ['public.jpeg', 'public.png'],
   );
 
-  bool get _canApply => _original != null && (!_operation.needsSecond || _second != null) && (!_operation.needsModel || _modelPath != null);
+  bool get _canApply =>
+      _original != null && (!_operation.needsSecond || _second != null) && (!_operation.needsModel || _activeModelPath != null);
+
+  String? get _activeModelPath => _operation == VisionOperation.depth ? _depthModelPath : _modelPath;
+
+  // The int8 depth model is only run with ONNX Runtime.
+  VisionRuntime get _runtime => _operation == VisionOperation.depth ? VisionRuntime.onnxRuntime : _yoloRuntime;
 
   Future<void> _loadImage({bool secondary = false}) async {
     if (_busy) return;
@@ -88,6 +99,7 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
         _modelName = selected.name;
         _generation++;
         _result = null;
+        _comparison = null;
         _error = null;
       });
     } on Object catch (error) {
@@ -102,6 +114,7 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
       _a = operation.defaultA;
       _b = operation.defaultB;
       _result = null;
+      _comparison = null;
       _error = null;
       _generation++;
     });
@@ -122,7 +135,8 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
         parameterA: _a,
         parameterB: _b,
         secondImage: _operation.needsSecond ? _second : null,
-        modelPath: _operation.needsModel ? _modelPath : null,
+        modelPath: _operation.needsModel ? _activeModelPath : null,
+        runtime: _runtime,
       );
       if (!mounted || request != _generation) return;
       setState(() => _result = output);
@@ -137,9 +151,33 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
     }
   }
 
+  Future<void> _compare() async {
+    final source = _original;
+    final model = _activeModelPath;
+    if (source == null || model == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _comparison = null;
+    });
+    try {
+      final text = await processor.compareRuntimes(
+        source,
+        operation: _operation,
+        parameterA: _a,
+        modelPath: model,
+      );
+      if (mounted) setState(() => _comparison = text);
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = _describeError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   String _describeError(Object error) {
     if (error is FormatException) return error.message;
-    return 'OpenCV processing failed: $error';
+    return 'Processing failed: $error';
   }
 
   @override
@@ -150,7 +188,16 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
     final operation = _operation;
     final supported = processor.isNativeVisionSupported;
     return Scaffold(
-      appBar: AppBar(title: const Text('OpenCV Playground')),
+      appBar: AppBar(
+        title: const Text('OpenCV Playground'),
+        actions: [
+          IconButton(
+            tooltip: 'Open-source licenses',
+            onPressed: () => showLicensePage(context: context, applicationName: 'CV Playground'),
+            icon: const Icon(Icons.info_outline),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -162,7 +209,7 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
                 const SizedBox(height: 8),
                 Text(
                   'Explore filters, features, geometry, optical flow, '
-                  'photography, stereo vision and local ONNX detection.',
+                  'photography, stereo vision, local ONNX detection and depth.',
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 12),
@@ -265,7 +312,7 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
-                if (operation.needsModel) ...[
+                if (operation == VisionOperation.yolo) ...[
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 12,
@@ -281,10 +328,36 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
                   ),
                   Text(
                     'Use a raw 640×640 YOLOv8/YOLO11 ONNX detector. '
-                    'Inference uses RGB color on CPU; COCO names are assumed, '
+                    'Inference uses RGB color on the CPU; COCO names are assumed, '
                     'and model weights are not bundled or uploaded.',
                     style: theme.textTheme.bodySmall,
                   ),
+                ],
+                if (supported && operation == VisionOperation.yolo && processor.onnxRuntimeVersion != null) ...[
+                  const SizedBox(height: 12),
+                  VisionRuntimeSelector(
+                    value: _yoloRuntime,
+                    onChanged: _busy
+                        ? null
+                        : (runtime) => setState(() {
+                            _yoloRuntime = runtime;
+                            _result = null;
+                          }),
+                  ),
+                ],
+                if (supported && operation == VisionOperation.depth) ...[
+                  const SizedBox(height: 12),
+                  if (processor.onnxRuntimeVersion == null)
+                    const Text('This operation needs ONNX Runtime, which is not bundled on this platform yet.')
+                  else
+                    VisionModelDownload(
+                      model: depthAnythingV2Small,
+                      enabled: !_busy,
+                      onChanged: (path) => setState(() {
+                        _depthModelPath = path;
+                        _result = null;
+                      }),
+                    ),
                 ],
                 if (supported && source != null) ...[
                   const SizedBox(height: 12),
@@ -310,14 +383,27 @@ class _VisionDemoPageState extends State<VisionDemoPage> {
                         _result = null;
                       }),
                     ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.tonalIcon(
-                      onPressed: _busy || !_canApply ? null : _apply,
-                      icon: const Icon(Icons.play_arrow),
-                      label: Text('Apply ${operation.label}'),
-                    ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: _busy || !_canApply ? null : _apply,
+                        icon: const Icon(Icons.play_arrow),
+                        label: Text('Apply ${operation.label}'),
+                      ),
+                      if (operation == VisionOperation.yolo && processor.onnxRuntimeVersion != null)
+                        OutlinedButton.icon(
+                          onPressed: _busy || !_canApply ? null : _compare,
+                          icon: const Icon(Icons.speed),
+                          label: const Text('Compare runtimes'),
+                        ),
+                    ],
                   ),
+                  if (_comparison != null) ...[
+                    const SizedBox(height: 8),
+                    SelectableText(_comparison!, key: const Key('vision_runtime_comparison')),
+                  ],
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 16),

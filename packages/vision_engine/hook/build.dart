@@ -21,8 +21,7 @@ void main(List<String> args) async {
       );
     }
 
-    final logger = Logger('vision_engine')
-      ..onRecord.listen((record) => stderr.writeln(record));
+    final logger = Logger('vision_engine')..onRecord.listen((record) => stderr.writeln(record));
 
     final native = input.packageRoot.resolve('native/');
     final install = input.outputDirectory.resolve('install');
@@ -30,6 +29,8 @@ void main(List<String> args) async {
     output.dependencies.add(input.packageRoot.resolve('native/CMakeLists.txt'));
     output.dependencies.add(input.packageRoot.resolve('native/include/vision_engine.h'));
     output.dependencies.add(input.packageRoot.resolve('native/src/vision_engine.cpp'));
+    output.dependencies.add(input.packageRoot.resolve('native/src/inference.cpp'));
+    output.dependencies.add(input.packageRoot.resolve('native/src/inference.h'));
     output.dependencies.add(opencv);
 
     final builder = CMakeBuilder.create(
@@ -43,18 +44,24 @@ void main(List<String> args) async {
       },
       targets: ['install'],
       buildLocal: true,
+      // Hooks do not receive CMAKE_BUILD_PARALLEL_LEVEL from the environment.
+      parallelUseAllProcessors: true,
       logger: logger,
     );
     await builder.run(input: input, output: output, logger: logger);
 
     final assets = await output.findAndAddCodeAssets(
       input,
-      names: {r'^(lib)?vision_engine\.(dll|so|dylib)$': 'vision_engine.dart'},
+      names: {
+        r'^(lib)?vision_engine\.(dll|so|dylib)$': 'vision_engine.dart',
+        // Not installed on every target, see native/CMakeLists.txt.
+        r'^(lib)?onnxruntime\.(dll|so|dylib)$': 'onnxruntime.dart',
+      },
       outDir: install,
       logger: logger,
       regExp: true,
     );
-    if (assets.isEmpty) {
+    if (!assets.any((asset) => asset.id.endsWith('/vision_engine.dart'))) {
       throw StateError('CMake install did not produce vision_engine shared library.');
     }
   });

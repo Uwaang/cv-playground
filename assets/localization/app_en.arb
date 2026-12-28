@@ -1,6 +1,6 @@
 {
   "@@x---GENERAL": 0,
-  "appName": "Flutter Template",
+  "appName": "CV Playground",
   "generalEmptyStateTitle": "Sorry, nothing is here right now",
   "generalEmptyStateBody": "Please, try to come back later...",
   "generalEmptyStateRetryButton": "Retry",
@@ -25,7 +25,7 @@
   "validatorExceptionFullNameIsInvalid": "Invalid name",
 
   "@@x---HOME": 0,
-  "featureHomepageTitle": "Flutter Template",
+  "featureHomepageTitle": "CV Playground",
   "featureHomepageOpenDebugTools": "Open debug tools",
   
   "@@x---DEBUG_TOOLS": 0,

@@ -49,6 +49,32 @@ VISION_ENGINE_API int32_t vision_engine_detect_yolo_rgb(
     double confidence_percent, double nms_percent,
     const char* model_path, char* metadata, int32_t metadata_capacity);
 
+// ONNX Runtime is a separate library. Pass the result of its OrtGetApiBase()
+// once per process. Returns 0 when usable, -1 when missing or too old.
+VISION_ENGINE_API int32_t vision_engine_set_ort_api(const void* ort_api_base);
+// Writes the version, or an empty string when ONNX Runtime is not in use.
+VISION_ENGINE_API int32_t vision_engine_ort_version(char* version, int32_t capacity);
+
+// Model inference on RGB888 with RGB888 output of the same size.
+// task 0: YOLO boxes, parameter_a = confidence %, parameter_b = NMS %.
+// task 1: Depth Anything V2, parameter_a = longest model input side (140-518).
+// backend 0: OpenCV DNN, 1: ONNX Runtime; both run on the CPU.
+// milliseconds receives the inference time without pre/post-processing.
+// Status codes as above; for -2 and -3 metadata holds the error message.
+VISION_ENGINE_API int32_t vision_engine_infer_rgb(
+    const uint8_t* rgb, int32_t width, int32_t height, int32_t rgb_stride,
+    uint8_t* output_rgb, int32_t output_stride,
+    int32_t task, int32_t backend, double parameter_a, double parameter_b,
+    const char* model_path, double* milliseconds,
+    char* metadata, int32_t metadata_capacity);
+
+// Times both backends with the same model and input. metadata receives the
+// median latencies and the largest difference between the raw outputs.
+VISION_ENGINE_API int32_t vision_engine_compare_rgb(
+    const uint8_t* rgb, int32_t width, int32_t height, int32_t rgb_stride,
+    int32_t task, double parameter_a, int32_t runs, const char* model_path,
+    char* metadata, int32_t metadata_capacity);
+
 #ifdef __cplusplus
 }
 #endif

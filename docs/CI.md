@@ -100,12 +100,14 @@ Native Assets hook still compiles the pinned OpenCV C++ library for the Linux
 host. Unlike ordinary pure-Dart widget tests, the first cold run can exceed
 20 minutes. The `Platform Builds` quality job therefore keeps all tests
 enabled, sets a 60-minute cold-build limit, uses
-`CMAKE_BUILD_PARALLEL_LEVEL=2` for bounded CPU/RAM consumption, and caches
+compiles on all processors (`parallelUseAllProcessors` in the hook), and caches
 `packages/vision_engine/native/build/linux/x64` keyed by the OpenCV submodule
 commit plus the native engine's CMake, C++ and FFI hook inputs. The isolated
 `Native Vision Engine` workflow remains the authoritative native ABI/C++
 smoke test on five target platforms. Do not substitute a test-only stub
-engine or silently skip Flutter tests to bypass native compilation.
+engine or silently skip Flutter tests to bypass native compilation. Each platform
+build also runs `tool/check_native_libraries.py`, which fails when the packaged app
+lacks the vision engine or, where supported, ONNX Runtime.
 
 ## Android app updates without Google Play — Obtainium
 
@@ -147,7 +149,9 @@ Two ways to release:
 - **Push a tag** `vX.Y.Z` on a green `main` commit. A manual run from an
   existing tag with an empty version rebuilds it and replaces the APK of its
   Release; use this to recover if publishing failed after tagging. Compile-only CI does not prove on-device updates. CI-generated `.env*` values are placeholders; GitHub
-Releases APKs have no real Supabase OAuth configuration.
+Releases APKs have no real Supabase OAuth configuration. From v1.1.0 they contain
+only ARM code (`arm64-v8a`, `armeabi-v7a`), so use a CI or local build on x86_64
+emulators.
 
 Other operating systems are **not** distributed here. Future platform
 workflows can attach their assets to the same `vMAJOR.MINOR.PATCH` GitHub

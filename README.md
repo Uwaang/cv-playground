@@ -91,6 +91,7 @@ The [Platform Builds Actions workflow](https://github.com/Uwaang/flutter-templat
 
 The **OpenCV Playground** image screen offers filters, features and matching,
 QR/ArUco, frame-pair optical flow and stereo disparity, photography demos,
-and locally selected YOLO ONNX detection (native CPU). See
+locally selected YOLO ONNX detection and Depth Anything V2 depth estimation
+(native CPU). See
 [Vision engine](docs/VISION_ENGINE.md) for input expectations, platform limits,
-model licensing and testing requirements. No model weights are included. Android live camera uses sampled grayscale frames for six lightweight operations; see [v1.0.2 scope](docs/RELEASE_1_0_2.md) and [roadmap](https://github.com/Uwaang/cv-playground/issues/9).
+model licensing and testing requirements. No model weights are included; the depth model is downloaded on request. The Android live camera runs six lightweight operations, YOLO and depth on sampled frames; see [v1.1.0 scope](docs/RELEASE_1_1_0.md) and [roadmap](https://github.com/Uwaang/cv-playground/issues/9).

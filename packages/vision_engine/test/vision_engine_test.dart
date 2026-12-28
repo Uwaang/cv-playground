@@ -17,14 +17,27 @@ void main() {
         pixels[y * side + x] = 255;
       }
     }
-    final result = cannyGray(
-      pixels,
-      width: side,
-      height: side,
-      lowThreshold: 50,
-      highThreshold: 150,
-    );
+    final result = cannyGray(pixels, width: side, height: side, lowThreshold: 50, highThreshold: 150);
     expect(result.length, side * side);
     expect(result.any((value) => value != 0), isTrue);
   });
+
+  test('bundled ONNX Runtime loads on Linux and Windows', () {
+    expect(onnxRuntimeVersion, '1.32.0');
+  }, testOn: 'linux || windows');
+
+  test('native inference errors reach Dart', () {
+    expect(
+      () => inferRgb(
+        Uint8List(32 * 32 * 3),
+        width: 32,
+        height: 32,
+        task: VisionModelTask.depth,
+        backend: VisionBackend.onnxRuntime,
+        modelPath: 'missing.onnx',
+        parameterA: 252,
+      ),
+      throwsStateError,
+    );
+  }, testOn: 'linux || windows');
 }

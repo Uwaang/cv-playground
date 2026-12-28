@@ -1,12 +1,12 @@
 #include "vision_engine.h"
 
+#include "inference.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <exception>
-#include <filesystem>
-#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -79,33 +79,19 @@ const char* cocoLabel(int index) {
   return kLabels[index];
 }
 
-int detectYolo(const cv::Mat& source, cv::Mat& output,
-               const char* path, double confidence_percent,
-               double nms_percent, std::string& details) {
+constexpr int kYoloInputSize = 640;
+
+cv::Mat yoloBlob(const cv::Mat& bgr) {
+  return cv::dnn::blobFromImage(bgr, 1.0 / 255.0,
+                                cv::Size(kYoloInputSize, kYoloInputSize),
+                                cv::Scalar(), true, false);
+}
+
+int detectYolo(vision::Backend backend, const cv::Mat& source, cv::Mat& output,
+               const char* path, double confidence_percent, double nms_percent,
+               double& milliseconds, std::string& details) {
   if (!path || !path[0]) return -1;
-  // Keep a single in-process CPU model warm for repeated live frames.
-  // OpenCV Net::setInput/forward is not safe for concurrent callers, so the
-  // lock is held through the full prediction and annotation operation.
-  static std::mutex model_mutex;
-  static cv::dnn::Net cached_net;
-  static std::string cached_path;
-  static std::filesystem::file_time_type cached_mtime{};
-  static uintmax_t cached_size = 0;
-  std::lock_guard<std::mutex> lock(model_mutex);
-  const auto mtime = std::filesystem::last_write_time(path);
-  const auto size = std::filesystem::file_size(path);
-  if (cached_net.empty() || cached_path != path ||
-      cached_mtime != mtime || cached_size != size) {
-    cv::dnn::Net replacement = cv::dnn::readNetFromONNX(path);
-    replacement.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
-    replacement.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);
-    cached_net = std::move(replacement);
-    cached_path = path;
-    cached_mtime = mtime;
-    cached_size = size;
-  }
-  auto& net = cached_net;
-  constexpr int kInputSize = 640;
+  constexpr int kInputSize = kYoloInputSize;
   cv::Mat bgr;
   if (source.channels() == 1)
     cv::cvtColor(source, bgr, cv::COLOR_GRAY2BGR);  // Legacy gray ABI.
@@ -113,12 +99,10 @@ int detectYolo(const cv::Mat& source, cv::Mat& output,
     bgr = source;
   else
     return -1;
-  auto blob = cv::dnn::blobFromImage(
-      bgr, 1.0 / 255.0, cv::Size(kInputSize, kInputSize),
-      cv::Scalar(), true, false);
-  net.setInput(blob);
-  const cv::Mat predictions = net.forward();
-  if (predictions.dims != 3 || predictions.type() != CV_32F) return -4;
+  auto inferred = vision::infer(backend, path, yoloBlob(bgr));
+  milliseconds = inferred.milliseconds;
+  if (inferred.shape.size() != 3) return -4;
+  const cv::Mat predictions(inferred.shape, CV_32F, inferred.data.data());
   const int first = predictions.size[1];
   const int second = predictions.size[2];
   const bool channels_first = first < second;
@@ -188,6 +172,85 @@ int detectYolo(const cv::Mat& source, cv::Mat& output,
   return 0;
 }
 
+// Depth Anything V2 expects ImageNet-normalized RGB with sides divisible by 14.
+cv::Mat depthBlob(const cv::Mat& bgr, double longest_side) {
+  constexpr int kPatch = 14;
+  const double longest = std::clamp(longest_side, 140.0, 518.0);
+  const double scale = longest / std::max(bgr.cols, bgr.rows);
+  auto side = [&](int length) {
+    return std::max(1, cvRound(length * scale / kPatch)) * kPatch;
+  };
+  cv::Mat rgb;
+  cv::resize(bgr, rgb, cv::Size(side(bgr.cols), side(bgr.rows)), 0, 0, cv::INTER_AREA);
+  cv::cvtColor(rgb, rgb, cv::COLOR_BGR2RGB);
+  rgb.convertTo(rgb, CV_32FC3, 1.0 / 255.0);
+  cv::subtract(rgb, cv::Scalar(0.485, 0.456, 0.406), rgb);
+  cv::divide(rgb, cv::Scalar(0.229, 0.224, 0.225), rgb);
+  return cv::dnn::blobFromImage(rgb);
+}
+
+int estimateDepth(vision::Backend backend, const cv::Mat& bgr, cv::Mat& output,
+                  const char* path, double longest_side,
+                  double& milliseconds, std::string& details) {
+  if (!path || !path[0]) return -1;
+  auto inferred = vision::infer(backend, path, depthBlob(bgr, longest_side));
+  milliseconds = inferred.milliseconds;
+  const auto& shape = inferred.shape;  // [1, height, width] or [1, 1, height, width]
+  if (shape.size() < 3) return -4;
+  const int rows = shape[shape.size() - 2];
+  const int columns = shape[shape.size() - 1];
+  if (rows <= 0 || columns <= 0 ||
+      inferred.data.size() != static_cast<size_t>(rows) * columns) return -4;
+  const cv::Mat depth(rows, columns, CV_32F, inferred.data.data());
+  cv::Mat scaled;
+  // Relative inverse depth: bright is near. It has no metric unit.
+  cv::normalize(depth, scaled, 0, 255, cv::NORM_MINMAX, CV_8U);
+  cv::resize(scaled, scaled, bgr.size(), 0, 0, cv::INTER_LINEAR);
+  cv::applyColorMap(scaled, output, cv::COLORMAP_INFERNO);
+  details = "Relative depth (bright = near), model input " +
+            std::to_string(columns) + "x" + std::to_string(rows);
+  return 0;
+}
+
+double median(std::vector<double> values) {
+  std::sort(values.begin(), values.end());
+  return values[values.size() / 2];
+}
+
+// Runs the same input through both backends: one warm-up, then timed runs.
+std::string compareBackends(const char* path, const cv::Mat& blob, int runs) {
+  vision::Tensor outputs[2];
+  double medians[2];
+  for (const auto backend : {vision::Backend::kOpenCv, vision::Backend::kOnnxRuntime}) {
+    const int index = static_cast<int>(backend);
+    vision::infer(backend, path, blob);
+    std::vector<double> times;
+    for (int run = 0; run < runs; ++run) {
+      outputs[index] = vision::infer(backend, path, blob);
+      times.push_back(outputs[index].milliseconds);
+    }
+    medians[index] = median(times);
+  }
+  std::ostringstream text;
+  text.precision(1);
+  text << std::fixed << "OpenCV DNN " << medians[0] << " ms, ONNX Runtime "
+       << medians[1] << " ms (median of " << runs << ", " << cv::getNumThreads()
+       << " threads)";
+  if (outputs[0].shape != outputs[1].shape) {
+    text << "; output shapes differ";
+  } else {
+    double worst = 0;
+    double largest = 0;
+    for (size_t i = 0; i < outputs[0].data.size(); ++i) {
+      worst = std::max(worst, std::abs(static_cast<double>(outputs[0].data[i]) - outputs[1].data[i]));
+      largest = std::max(largest, std::abs(static_cast<double>(outputs[1].data[i])));
+    }
+    text.precision(4);
+    text << "; largest output difference " << worst << " (largest value " << largest << ")";
+  }
+  return text.str();
+}
+
 }  // namespace
 
 extern "C" {
@@ -195,6 +258,20 @@ extern "C" {
 int32_t vision_engine_abi_version(void) { return 1; }
 
 const char* vision_engine_opencv_version(void) { return CV_VERSION; }
+
+int32_t vision_engine_set_ort_api(const void* ort_api_base) {
+  try {
+    return vision::setOrtApi(ort_api_base) ? 0 : -1;
+  } catch (...) {
+    return -3;
+  }
+}
+
+int32_t vision_engine_ort_version(char* version, int32_t capacity) {
+  if (!version || capacity < 1) return -1;
+  writeMetadata(vision::ortVersion(), version, capacity);
+  return 0;
+}
 
 int32_t vision_engine_canny_gray(
     const uint8_t* input, int32_t width, int32_t height, int32_t input_stride,
@@ -475,7 +552,9 @@ int32_t vision_engine_process_gray(
         break;
       }
       case 31: {
-        const int status = detectYolo(image, result, model_path, a, b, info);
+        double milliseconds = 0;
+        const int status = detectYolo(vision::Backend::kOpenCv, image, result,
+                                      model_path, a, b, milliseconds, info);
         if (status != 0) return status;
         break;
       }
@@ -538,42 +617,93 @@ int32_t vision_engine_process_gray(
 }
 
 
-int32_t vision_engine_detect_yolo_rgb(
+int32_t vision_engine_infer_rgb(
     const uint8_t* rgb, int32_t width, int32_t height, int32_t rgb_stride,
     uint8_t* output_rgb, int32_t output_stride,
-    double confidence_percent, double nms_percent,
-    const char* model_path, char* metadata, int32_t metadata_capacity) {
-  if (!rgb || !output_rgb || !metadata || metadata_capacity < 1 ||
+    int32_t task, int32_t backend, double parameter_a, double parameter_b,
+    const char* model_path, double* milliseconds,
+    char* metadata, int32_t metadata_capacity) {
+  if (!rgb || !output_rgb || !milliseconds || !metadata || metadata_capacity < 1 ||
       !model_path || !model_path[0] ||
       width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
       rgb_stride < width * 3 || output_stride < width * 3 ||
-      !std::isfinite(confidence_percent) || !std::isfinite(nms_percent))
+      task < 0 || task > 1 || backend < 0 || backend > 1 ||
+      !std::isfinite(parameter_a) || !std::isfinite(parameter_b))
     return -1;
   metadata[0] = '\0';
+  *milliseconds = 0;
   try {
     const cv::Mat source_rgb(height, width, CV_8UC3,
                              const_cast<uint8_t*>(rgb), rgb_stride);
     cv::Mat source_bgr;
     cv::cvtColor(source_rgb, source_bgr, cv::COLOR_RGB2BGR);
-    cv::Mat annotated_bgr = source_bgr.clone();
+    cv::Mat result = source_bgr.clone();
     std::string details;
-    const int status = detectYolo(source_bgr, annotated_bgr, model_path,
-                                  confidence_percent, nms_percent, details);
+    const auto selected = static_cast<vision::Backend>(backend);
+    const int status = task == 0
+        ? detectYolo(selected, source_bgr, result, model_path, parameter_a,
+                     parameter_b, *milliseconds, details)
+        : estimateDepth(selected, source_bgr, result, model_path, parameter_a,
+                        *milliseconds, details);
     if (status != 0) return status;
-    cv::Mat result_rgb;
-    cv::cvtColor(annotated_bgr, result_rgb, cv::COLOR_BGR2RGB);
+    cv::cvtColor(result, result, cv::COLOR_BGR2RGB);
     for (int32_t row = 0; row < height; ++row)
       std::memcpy(output_rgb + static_cast<size_t>(row) * output_stride,
-                  result_rgb.ptr(row), static_cast<size_t>(width) * 3);
+                  result.ptr(row), static_cast<size_t>(width) * 3);
     writeMetadata(details, metadata, metadata_capacity);
     return 0;
-  } catch (const cv::Exception&) {
+  } catch (const cv::Exception& error) {
+    writeMetadata(error.what(), metadata, metadata_capacity);
     return -2;
-  } catch (const std::exception&) {
+  } catch (const std::exception& error) {
+    writeMetadata(error.what(), metadata, metadata_capacity);
     return -3;
   } catch (...) {
     return -3;
   }
+}
+
+int32_t vision_engine_compare_rgb(
+    const uint8_t* rgb, int32_t width, int32_t height, int32_t rgb_stride,
+    int32_t task, double parameter_a, int32_t runs, const char* model_path,
+    char* metadata, int32_t metadata_capacity) {
+  if (!rgb || !metadata || metadata_capacity < 1 || !model_path || !model_path[0] ||
+      width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
+      rgb_stride < width * 3 || task < 0 || task > 1 || runs < 1 || runs > 50 ||
+      !std::isfinite(parameter_a))
+    return -1;
+  metadata[0] = '\0';
+  try {
+    const cv::Mat source_rgb(height, width, CV_8UC3,
+                             const_cast<uint8_t*>(rgb), rgb_stride);
+    cv::Mat bgr;
+    cv::cvtColor(source_rgb, bgr, cv::COLOR_RGB2BGR);
+    writeMetadata(compareBackends(model_path,
+                                  task == 0 ? yoloBlob(bgr) : depthBlob(bgr, parameter_a),
+                                  runs),
+                  metadata, metadata_capacity);
+    return 0;
+  } catch (const cv::Exception& error) {
+    writeMetadata(error.what(), metadata, metadata_capacity);
+    return -2;
+  } catch (const std::exception& error) {
+    writeMetadata(error.what(), metadata, metadata_capacity);
+    return -3;
+  } catch (...) {
+    return -3;
+  }
+}
+
+int32_t vision_engine_detect_yolo_rgb(
+    const uint8_t* rgb, int32_t width, int32_t height, int32_t rgb_stride,
+    uint8_t* output_rgb, int32_t output_stride,
+    double confidence_percent, double nms_percent,
+    const char* model_path, char* metadata, int32_t metadata_capacity) {
+  double milliseconds = 0;
+  return vision_engine_infer_rgb(rgb, width, height, rgb_stride, output_rgb,
+                                 output_stride, 0, 0, confidence_percent,
+                                 nms_percent, model_path, &milliseconds,
+                                 metadata, metadata_capacity);
 }
 
 }  // extern "C"

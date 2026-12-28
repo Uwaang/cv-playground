@@ -3,7 +3,7 @@ import 'package:project_setup/core/entity/setup_platform.dart';
 
 class Configuration {
   // Title: App Icon
-  static const appIconBackgroundColor = '#F2F2F2';
+  static const appIconBackgroundColor = '#0B1F3A';
   static const appIconVariants = [
     AppIconVariantModel(name: 'developDebug', labelColorHex: '#37B73B', labelText: 'DEV', debugIndicator: true),
     AppIconVariantModel(name: 'developRelease', labelColorHex: '#37B73B', labelText: 'DEV'),
@@ -14,13 +14,13 @@ class Configuration {
   ];
 
   // Title: Splash Screen
-  static const splashScreenBackgroundColor = '#F2F2F2';
-  static const splashScreenDarkModeBackgroundColor = '#121618';
+  static const splashScreenBackgroundColor = '#0B1F3A';
+  static const splashScreenDarkModeBackgroundColor = '#0B1F3A';
   static const splashScreenPlatforms = [SetupPlatform.android, SetupPlatform.ios, SetupPlatform.web];
 
   // Title: Rename
-  static const renameOldAppName = 'Flutter Template';
-  static const renameNewAppName = 'Flutter Template';
+  static const renameOldAppName = 'CV Playground';
+  static const renameNewAppName = 'CV Playground';
   static const renameOldPackageName = 'com.example.fluttertemplate';
   static const renameNewPackageName = 'com.example.fluttertemplate';
   static const renameAppNameIncludedFiles = [

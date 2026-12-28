@@ -168,9 +168,18 @@ Future<List<File>> _generateIcons({
         final pixel = inputImage.getPixel(x, y);
         final alpha = pixel.a;
 
-        // If the pixel is fully transparent, fill it with the specified color
+        // Blend antialiased edges, so an opaque background stays opaque
         if (alpha != 0) {
-          outputImage.setPixel(x + widthOffset, y + heightOffset, pixel);
+          final base = outputImage.getPixel(x + widthOffset, y + heightOffset);
+          final weight = base.a == 0 ? 1.0 : alpha / 255;
+          outputImage.setPixelRgba(
+            x + widthOffset,
+            y + heightOffset,
+            pixel.r * weight + base.r * (1 - weight),
+            pixel.g * weight + base.g * (1 - weight),
+            pixel.b * weight + base.b * (1 - weight),
+            base.a == 0 ? alpha : base.a,
+          );
         }
       }
     }

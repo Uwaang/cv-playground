@@ -33,10 +33,6 @@ jobs:
     # The first flutter test compiles bundled OpenCV through a Dart Native Assets
     # hook. The original 20-minute limit cancelled cold C++ builds mid-compile.
     timeout-minutes: 60
-    env:
-      # CMakeBuilder does not specify --parallel; cap worker count for the
-      # hosted runner's memory while avoiding a serial OpenCV source build.
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,7 +46,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: packages/vision_engine/native/build/linux/x64
-          key: flutter-test-opencv-ubuntu24-${{ steps.opencv_ref.outputs.sha }}-${{ hashFiles('packages/vision_engine/native/CMakeLists.txt', 'packages/vision_engine/native/src/vision_engine.cpp', 'packages/vision_engine/native/include/vision_engine.h', 'packages/vision_engine/hook/build.dart') }}
+          key: flutter-test-opencv-ubuntu24-${{ steps.opencv_ref.outputs.sha }}-${{ hashFiles('packages/vision_engine/native/CMakeLists.txt', 'packages/vision_engine/native/src/**', 'packages/vision_engine/native/include/**', 'packages/vision_engine/hook/build.dart') }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
@@ -181,6 +177,8 @@ jobs:
               (cd build/ios/iphoneos && tar -czf "$GITHUB_WORKSPACE/ci-artifacts/ios-unsigned.tar.gz" ./*.app)
               ;;
           esac
+      - name: Check that the app contains its native libraries
+        run: $(command -v python || command -v python3) tool/check_native_libraries.py "${{ matrix.target }}"
       - name: Android resource snapshot after build (including failure)
         if: ${{ always() && matrix.target == 'android' }}
         run: |
