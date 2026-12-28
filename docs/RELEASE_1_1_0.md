@@ -10,6 +10,8 @@
 
 ## Acceptance / risks
 - [x] Linux x64 container: native smoke test; real YOLOv8n and depth models on both runtimes (OpenCV DNN cannot load the depth model).
+- [x] Linux CI bundle run in a container with a virtual display: model download, image selection and depth output.
+- [ ] Windows and macOS apps: run the same flow on a real machine.
 - [ ] CI: format, analyze, tests, 7-platform matrix, native C++ builds.
 - [ ] Android device: download, cancel and delete the model; depth on an image and on both cameras; YOLO with each runtime; compare runtimes; offline error.
 - [ ] Android device: icon in round and square launcher masks, splash in light and dark mode.
