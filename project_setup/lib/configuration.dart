@@ -3,7 +3,7 @@ import 'package:project_setup/core/entity/setup_platform.dart';
 
 class Configuration {
   // Title: App Icon
-  static const appIconBackgroundColor = '#F2F2F2';
+  static const appIconBackgroundColor = '#0B1F3A';
   static const appIconVariants = [
     AppIconVariantModel(name: 'developDebug', labelColorHex: '#37B73B', labelText: 'DEV', debugIndicator: true),
     AppIconVariantModel(name: 'developRelease', labelColorHex: '#37B73B', labelText: 'DEV'),
