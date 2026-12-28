@@ -178,7 +178,7 @@ jobs:
               ;;
           esac
       - name: Check that the app contains its native libraries
-        run: python3 tool/check_native_libraries.py "${{ matrix.target }}"
+        run: $(command -v python || command -v python3) tool/check_native_libraries.py "${{ matrix.target }}"
       - name: Android resource snapshot after build (including failure)
         if: ${{ always() && matrix.target == 'android' }}
         run: |
