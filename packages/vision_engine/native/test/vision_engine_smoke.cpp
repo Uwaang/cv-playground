@@ -63,6 +63,20 @@ int main() {
           rgb.data(), width, height, width * 3, rgb_result.data(), width * 3,
           40, 45, nullptr, metadata, sizeof(metadata)) != -1) return 98;
 
+  // Without a registered library, ONNX Runtime requests fail with a message.
+  double milliseconds = 0;
+  if (vision_engine_set_ort_api(nullptr) != -1) return 100;
+  if (vision_engine_ort_version(metadata, sizeof(metadata)) != 0 ||
+      metadata[0] != '\0') return 101;
+  if (vision_engine_infer_rgb(
+          rgb.data(), width, height, width * 3, rgb_result.data(), width * 3,
+          1, 1, 252, 0, "missing.onnx", &milliseconds,
+          metadata, sizeof(metadata)) != -3 || metadata[0] == '\0') return 102;
+  if (vision_engine_infer_rgb(
+          rgb.data(), width, height, width * 3, rgb_result.data(), width * 3,
+          2, 0, 252, 0, "missing.onnx", &milliseconds,
+          metadata, sizeof(metadata)) != -1) return 103;
+
   if (vision_engine_process_gray(
           input.data(), width, height, width, nullptr, 0,
           output.data(), width, 24, 0, 0, nullptr,

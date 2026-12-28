@@ -100,7 +100,7 @@ Native Assets hook still compiles the pinned OpenCV C++ library for the Linux
 host. Unlike ordinary pure-Dart widget tests, the first cold run can exceed
 20 minutes. The `Platform Builds` quality job therefore keeps all tests
 enabled, sets a 60-minute cold-build limit, uses
-`CMAKE_BUILD_PARALLEL_LEVEL=2` for bounded CPU/RAM consumption, and caches
+compiles on all processors (`parallelUseAllProcessors` in the hook), and caches
 `packages/vision_engine/native/build/linux/x64` keyed by the OpenCV submodule
 commit plus the native engine's CMake, C++ and FFI hook inputs. The isolated
 `Native Vision Engine` workflow remains the authoritative native ABI/C++

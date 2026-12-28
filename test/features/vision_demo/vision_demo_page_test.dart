@@ -17,11 +17,11 @@ void main() {
   );
 
   test('operation IDs are unique and pair/model requirements explicit', () {
-    expect(VisionOperation.values.length, 37);
-    expect(VisionOperation.values.map((op) => op.id).toSet().length, 37);
+    expect(VisionOperation.values.length, 38);
+    expect(VisionOperation.values.map((op) => op.id).toSet().length, 38);
     expect(VisionOperation.opticalFlow.needsSecond, isTrue);
     expect(VisionOperation.stereo.needsSecond, isTrue);
-    expect(VisionOperation.yolo.needsModel, isTrue);
+    expect(VisionOperation.values.where((op) => op.needsModel), [VisionOperation.yolo, VisionOperation.depth]);
     expect(VisionOperation.canny.defaultA, 50);
     expect(VisionOperation.canny.defaultB, 150);
   });

@@ -2,6 +2,7 @@
 /// Camera integration and Web support are intentionally separate decisions.
 library;
 
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
@@ -13,18 +14,7 @@ external int _abiVersion();
 @Native<Pointer<Char> Function()>(symbol: 'vision_engine_opencv_version')
 external Pointer<Char> _opencvVersion();
 
-@Native<
-  Int32 Function(
-    Pointer<Uint8>,
-    Int32,
-    Int32,
-    Int32,
-    Pointer<Uint8>,
-    Int32,
-    Double,
-    Double,
-  )
->(symbol: 'vision_engine_canny_gray')
+@Native<Int32 Function(Pointer<Uint8>, Int32, Int32, Int32, Pointer<Uint8>, Int32, Double, Double)>(symbol: 'vision_engine_canny_gray')
 external int _cannyGray(
   Pointer<Uint8> input,
   int width,
@@ -52,25 +42,14 @@ Uint8List cannyGray(
   required double highThreshold,
 }) {
   if (width <= 0 || height <= 0 || grayscale.length != width * height || lowThreshold < 0 || highThreshold < lowThreshold) {
-    throw ArgumentError(
-      'Invalid dimensions, input length or Canny thresholds.',
-    );
+    throw ArgumentError('Invalid dimensions, input length or Canny thresholds.');
   }
 
   final input = calloc<Uint8>(grayscale.length);
   final output = calloc<Uint8>(grayscale.length);
   try {
     input.asTypedList(grayscale.length).setAll(0, grayscale);
-    final status = _cannyGray(
-      input,
-      width,
-      height,
-      width,
-      output,
-      width,
-      lowThreshold,
-      highThreshold,
-    );
+    final status = _cannyGray(input, width, height, width, output, width, lowThreshold, highThreshold);
     if (status != 0) {
       throw StateError('OpenCV Canny failed: native error $status');
     }
@@ -180,9 +159,7 @@ VisionNativeResult processGray(
           'Try another image pair or standard raw YOLOv8/YOLO11 ONNX export.',
         );
       }
-      throw StateError(
-        'OpenCV operation $operation failed (native error $status).',
-      );
+      throw StateError('OpenCV operation $operation failed (native error $status).');
     }
     return VisionNativeResult(
       pixels: Uint8List.fromList(output.asTypedList(grayscale.length)),
@@ -197,6 +174,56 @@ VisionNativeResult processGray(
   }
 }
 
+/// CPU runtimes for ONNX models. Indexes are the native backend values.
+enum VisionBackend {
+  openCv('OpenCV DNN'),
+  onnxRuntime('ONNX Runtime');
+
+  const VisionBackend(this.label);
+
+  final String label;
+}
+
+/// Model families with native pre- and post-processing. Indexes are the
+/// native task values.
+enum VisionModelTask { yolo, depth }
+
+@Native<Pointer<Void> Function()>(symbol: 'OrtGetApiBase', assetId: 'package:vision_engine/onnxruntime.dart')
+external Pointer<Void> _ortGetApiBase();
+
+@Native<Int32 Function(Pointer<Void>)>(symbol: 'vision_engine_set_ort_api')
+external int _setOrtApi(Pointer<Void> apiBase);
+
+@Native<Int32 Function(Pointer<Uint8>, Int32)>(symbol: 'vision_engine_ort_version')
+external int _ortVersion(Pointer<Uint8> version, int capacity);
+
+/// Version of the bundled ONNX Runtime, or null where it is not available
+/// (currently iOS and Intel Macs).
+final String? onnxRuntimeVersion = _loadOnnxRuntime();
+
+String? _loadOnnxRuntime() {
+  try {
+    if (_setOrtApi(_ortGetApiBase()) != 0) return null;
+  } on ArgumentError {
+    return null; // No bundled library for this platform.
+  }
+  const capacity = 32;
+  final version = calloc<Uint8>(capacity);
+  try {
+    if (_ortVersion(version, capacity) != 0) return null;
+    return version.cast<Utf8>().toDartString();
+  } finally {
+    calloc.free(version);
+  }
+}
+
+/// RGB888 pixels owned by Dart, a summary and the pure inference time.
+class VisionInferenceResult extends VisionNativeResult {
+  const VisionInferenceResult({required super.pixels, required super.metadata, required this.inferenceMs});
+
+  final double inferenceMs;
+}
+
 @Native<
   Int32 Function(
     Pointer<Uint8>,
@@ -205,83 +232,152 @@ VisionNativeResult processGray(
     Int32,
     Pointer<Uint8>,
     Int32,
+    Int32,
+    Int32,
     Double,
     Double,
     Pointer<Utf8>,
+    Pointer<Double>,
     Pointer<Uint8>,
     Int32,
   )
->(symbol: 'vision_engine_detect_yolo_rgb')
-external int _detectYoloRgb(
+>(symbol: 'vision_engine_infer_rgb')
+external int _inferRgb(
   Pointer<Uint8> input,
   int width,
   int height,
   int inputStride,
   Pointer<Uint8> output,
   int outputStride,
-  double confidence,
-  double nms,
+  int task,
+  int backend,
+  double parameterA,
+  double parameterB,
+  Pointer<Utf8> modelPath,
+  Pointer<Double> milliseconds,
+  Pointer<Uint8> metadata,
+  int metadataCapacity,
+);
+
+@Native<Int32 Function(Pointer<Uint8>, Int32, Int32, Int32, Int32, Double, Int32, Pointer<Utf8>, Pointer<Uint8>, Int32)>(
+  symbol: 'vision_engine_compare_rgb',
+)
+external int _compareRgb(
+  Pointer<Uint8> input,
+  int width,
+  int height,
+  int inputStride,
+  int task,
+  double parameterA,
+  int runs,
   Pointer<Utf8> modelPath,
   Pointer<Uint8> metadata,
   int metadataCapacity,
 );
 
-/// Full-color RGB888 YOLO inference and annotated RGB888 output.
-/// Grayscale operations continue to use processGray().
-VisionNativeResult detectYoloRgb(
+void _checkRgb(Uint8List rgb, int width, int height, String modelPath) {
+  if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || rgb.length != width * height * 3 || modelPath.isEmpty) {
+    throw ArgumentError('Invalid RGB888 input or model path.');
+  }
+}
+
+void _requireBackend(VisionBackend backend) {
+  if (backend == VisionBackend.onnxRuntime && onnxRuntimeVersion == null) {
+    throw UnsupportedError('ONNX Runtime is not available on this platform.');
+  }
+}
+
+StateError _inferenceError(int status, String details) => StateError(
+  status == -4
+      ? 'Unsupported ONNX output shape for this operation.'
+      : 'Model inference failed (native error $status)${details.isEmpty ? '' : ': $details'}',
+);
+
+/// Runs a local ONNX model on RGB888 pixels and returns an RGB888 image of
+/// the same size: annotated boxes for YOLO, a color map for depth.
+///
+/// [parameterA] is the confidence in percent for YOLO and the longest model
+/// input side in pixels for depth. [parameterB] is the YOLO NMS percentage.
+VisionInferenceResult inferRgb(
   Uint8List rgb, {
   required int width,
   required int height,
-  required double confidence,
-  required double nms,
+  required VisionModelTask task,
+  required VisionBackend backend,
   required String modelPath,
+  required double parameterA,
+  double parameterB = 0,
 }) {
-  if (width <= 0 ||
-      height <= 0 ||
-      width > 4096 ||
-      height > 4096 ||
-      rgb.length != width * height * 3 ||
-      !confidence.isFinite ||
-      !nms.isFinite ||
-      modelPath.isEmpty) {
-    throw ArgumentError('Invalid RGB888 input, model path or YOLO parameters.');
-  }
-  final input = calloc<Uint8>(rgb.length);
-  final output = calloc<Uint8>(rgb.length);
-  final model = modelPath.toNativeUtf8();
-  const metadataCapacity = 2048;
-  final metadata = calloc<Uint8>(metadataCapacity);
-  try {
-    input.asTypedList(rgb.length).setAll(0, rgb);
-    final status = _detectYoloRgb(
+  _checkRgb(rgb, width, height, modelPath);
+  _requireBackend(backend);
+  return using((arena) {
+    const metadataCapacity = 2048;
+    final input = arena<Uint8>(rgb.length)..asTypedList(rgb.length).setAll(0, rgb);
+    final output = arena<Uint8>(rgb.length);
+    final milliseconds = arena<Double>();
+    final metadata = arena<Uint8>(metadataCapacity)..value = 0;
+    final status = _inferRgb(
       input,
       width,
       height,
       width * 3,
       output,
       width * 3,
-      confidence,
-      nms,
-      model,
+      task.index,
+      backend.index,
+      parameterA,
+      parameterB,
+      modelPath.toNativeUtf8(allocator: arena),
+      milliseconds,
       metadata,
       metadataCapacity,
     );
-    if (status != 0) {
-      if (status == -4) {
-        throw StateError(
-          'Unsupported ONNX output shape. Use raw YOLOv8/YOLO11 detection output.',
-        );
-      }
-      throw StateError('OpenCV RGB YOLO inference failed (native error $status).');
-    }
-    return VisionNativeResult(
+    final details = _readMetadata(metadata, metadataCapacity);
+    if (status != 0) throw _inferenceError(status, details);
+    return VisionInferenceResult(
       pixels: Uint8List.fromList(output.asTypedList(rgb.length)),
-      metadata: metadata.cast<Utf8>().toDartString(),
+      metadata: details,
+      inferenceMs: milliseconds.value,
     );
-  } finally {
-    calloc.free(metadata);
-    calloc.free(model);
-    calloc.free(output);
-    calloc.free(input);
-  }
+  });
+}
+
+/// Times both CPU runtimes with the same model and preprocessed input.
+String compareBackends(
+  Uint8List rgb, {
+  required int width,
+  required int height,
+  required VisionModelTask task,
+  required String modelPath,
+  double parameterA = 0,
+  int runs = 5,
+}) {
+  _checkRgb(rgb, width, height, modelPath);
+  _requireBackend(VisionBackend.onnxRuntime);
+  return using((arena) {
+    const metadataCapacity = 2048;
+    final input = arena<Uint8>(rgb.length)..asTypedList(rgb.length).setAll(0, rgb);
+    final metadata = arena<Uint8>(metadataCapacity)..value = 0;
+    final status = _compareRgb(
+      input,
+      width,
+      height,
+      width * 3,
+      task.index,
+      parameterA,
+      runs,
+      modelPath.toNativeUtf8(allocator: arena),
+      metadata,
+      metadataCapacity,
+    );
+    final details = _readMetadata(metadata, metadataCapacity);
+    if (status != 0) throw _inferenceError(status, details);
+    return details;
+  });
+}
+
+// Native code truncates long messages by bytes, possibly inside a character.
+String _readMetadata(Pointer<Uint8> metadata, int capacity) {
+  final bytes = metadata.asTypedList(capacity);
+  return utf8.decode(bytes.sublist(0, bytes.indexOf(0)), allowMalformed: true);
 }

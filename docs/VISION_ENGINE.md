@@ -64,14 +64,46 @@ video and photo. These increase native compile time and binary size.
 | Photography | Denoise, scratch inpaint, exposure fusion, blended aligned views | Scratch mask uses bright-pixel threshold; panorama is cropped to input size |
 | Camera / 3D | Chessboard corner display, illustrative undistort, StereoBM disparity | No complete multi-view calibration, need rectified stereo pair |
 | DNN | Local ONNX YOLO boxes and scores, CPU, COCO class names | Supports raw 640x640 YOLOv8/YOLO11-like detection outputs only |
+| DNN | Depth Anything V2 Small, CPU, ONNX Runtime only | Relative depth (bright = near), no metric distance |
+
+### Model runtimes
+
+Models run on RGB888 through `vision_engine_infer_rgb` with one of two CPU
+backends. Pre- and post-processing in `vision_engine.cpp` is shared;
+`inference.cpp` only maps one float32 input tensor to one output tensor and
+caches one loaded model per backend.
+
+| Backend | Platforms | Models |
+| --- | --- | --- |
+| OpenCV DNN 4.14.0 | All native targets | YOLO |
+| ONNX Runtime 1.32.0 | Android, Linux, Windows, macOS arm64 | YOLO, Depth Anything V2 |
+
+- `native/CMakeLists.txt` downloads the official ONNX Runtime archive while
+  building and checks its SHA-256. To upgrade, change the version and all
+  hashes there, and refresh `packages/vision_engine/LICENSE`, which Flutter
+  shows on the app's license page.
+- The library is bundled as a second code asset, `onnxruntime.dart`. Dart passes
+  its `OrtGetApiBase()` to the engine, so the engine still loads without it.
+  iOS and Intel Macs have no ONNX Runtime yet and hide its features.
+- OpenCV DNN 4.14.0 cannot load the depth model: its importer rejects both the
+  int8 and the fp32 file (dynamic shapes). Depth therefore has no comparison.
+- **Compare runtimes** (YOLO) feeds the same tensor to both backends and reports
+  the median of five runs after a warm-up, plus the largest output difference.
+  Memory is not measured. One Linux x64 container run with YOLOv8n and four
+  threads gave 49 ms for OpenCV DNN and 32 ms for ONNX Runtime, with the same
+  boxes. The same machine needed about 95 ms for int8 depth at 252 pixels and
+  170 ms at 392. Phone numbers have not been recorded yet.
 
 ### Models and licensing
 
-The app does not bundle, download, share or upload model weights. Choose a
-compatible local raw YOLO ONNX model (without baked-in NMS); the file is staged
-in the app's temporary directory (128 MB limit). CPU inference now passes real RGB888 pixels through a separate color C ABI,
-converts to BGR for OpenCV and resizes to 640x640. Detections are drawn as
-color overlays and returned as RGB888. All other operations stay grayscale.
+The app does not bundle, share or upload model weights. The depth model
+(27 MB, int8, Apache-2.0) is downloaded from a pinned Hugging Face revision only
+after the user presses the download button, which shows size, license and source.
+It is stored after its SHA-256 matches and can be deleted in the app; the
+catalog is `lib/features/vision_demo/vision_models.dart`.
+
+For YOLO, choose a compatible local raw ONNX model (without baked-in NMS); the file is staged
+in the app's temporary directory (128 MB limit). The input is resized to 640x640 and detections are drawn as color overlays and returned as RGB888. Operations without a model stay grayscale.
 Other shapes, segmentation masks and model-specific preprocessing are not
 supported. COCO labels are correct only for COCO-trained models. Verify
 licenses for any third-party weights: Ultralytics YOLO models can be subject
@@ -79,14 +111,13 @@ to AGPL-3.0 or a commercial Enterprise license.
 
 Web is preview-only: C++ Native Assets are not executed in JavaScript/WASM
 builds. Live camera processing is Android-only (see Camera above); video
-files, temporal tracking, real calibration, and ONNX Runtime are separate
-future features. Native CI, Dart FFI smoke, real images and a real
+files, temporal tracking and real calibration are separate future features. Native CI, Dart FFI smoke, real images and a real
 ONNX model are required before this proposed suite can be called verified.
 
 ## Accelerated inference plan (proposed, not implemented)
 
-Status: proposal, last checked 2026-12-28. Nothing in this section is available
-in the app yet. Version sequencing stays in
+Status: proposal, last checked 2026-12-28. Only step 1 (CPU, see
+[Model runtimes](#model-runtimes)) is implemented; no accelerator is available in the app yet. Version sequencing stays in
 [issue #9](https://github.com/Uwaang/cv-playground/issues/9).
 
 ### Runtime
@@ -95,8 +126,7 @@ Use **ONNX Runtime (ORT)** as the model runtime everywhere except accelerated
 Android, which uses **LiteRT**. Keep OpenCV for classical operations and
 pre/post-processing. ORT platforms share one ONNX file and only change the
 execution provider (EP); Android needs a converted model, but pre- and
-post-processing stay shared. OpenCV DNN stays as the reference backend until the comparison
-in v1.1.0 is done.
+post-processing stay shared. OpenCV DNN stays as the reference backend for YOLO.
 
 | Platform | First accelerator | Fallback | Notes |
 | --- | --- | --- | --- |
@@ -114,9 +144,10 @@ in v1.1.0 is done.
   LiteRT AAR 2.5.0 is about 8.5 MB; ORT Android 1.32.0 is about 59 MB (all ABIs).
 - **Open risk on the S26 GPU**: a LiteRT-LM issue reports GPU initialization
   failing on the Exynos 2600 (Xclipse 960). Test it before relying on it.
-- **Building the ORT WebGPU (Vulkan) EP for Android ourselves is on hold.** It is
-  documented as supported, but we found no prebuilt package. Reconsider only if
-  LiteRT GPU and NPU both fail on the test device.
+- **ORT WebGPU (Vulkan) on Android needs no build of our own**: the official
+  Android package that the app already bundles contains the WebGPU and XNNPACK
+  EPs. We have not run them. Compare WebGPU with LiteRT GPU in v1.2.0; LiteRT
+  remains the first choice because only it documents the Exynos NPU.
 - **NNAPI is not used**: deprecated since Android 15.
 - **iPhone GPU**: CoreML selects it with `CPUAndGPU`; compare it with
   `CPUAndNeuralEngine` and `ALL` on a device. LiteRT with Metal is the alternative.
@@ -153,9 +184,9 @@ has to be reviewed before larger models are supported.
 
 ### Steps
 
-1. **v1.1.0**: ORT CPU backend next to OpenCV DNN, a session-based C ABI
-   (create, run, destroy) with named float tensors that LiteRT can also implement, Depth Anything V2 Small as
-   the first non-YOLO model, and a same-model latency/memory/output comparison.
+1. **v1.1.0** (implemented, not yet verified on a phone): ORT CPU backend next
+   to OpenCV DNN, Depth Anything V2 Small as the first non-YOLO model, and a
+   same-model latency and output comparison.
 2. **v1.2.0**: first accelerator on each of Web, desktop and Android. Always
    show the EP that is really active and fall back to CPU on failure.
 3. **v1.3.0**: segmentation and tap to segment; CoreML once an Apple device is

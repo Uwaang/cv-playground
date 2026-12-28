@@ -5,23 +5,27 @@ import 'package:flutter_app/features/vision_demo/vision_camera_pixels.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_yolo_result.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_yuv.dart';
 import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart' as images;
+import 'package:flutter_app/features/vision_demo/vision_models.dart';
+import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 import 'package:image/image.dart' as img;
 import 'package:vision_engine/vision_engine.dart' as vision;
 
 /// Reuse the existing local file staging policy. No remote model download.
 Future<String> stageCameraYoloModel(Uint8List bytes) => images.stageOnnxModel(bytes);
 
-/// CPU-bound conversion and OpenCV DNN inference are off the UI isolate.
+/// CPU-bound conversion and model inference are off the UI isolate.
 /// The caller serializes requests and drops incoming camera frames while busy.
-Future<CameraYoloResult> processCameraYoloFrame({
+Future<CameraYoloResult> processCameraModelFrame({
   required int width,
   required int height,
   required CameraYuvPlane y,
   required CameraYuvPlane u,
   required CameraYuvPlane v,
   required String modelPath,
-  double confidence = 40,
-  double nms = 45,
+  required VisionOperation operation,
+  required VisionRuntime runtime,
+  required double parameterA,
+  required double parameterB,
   int rotation = 0,
   bool mirror = false,
 }) {
@@ -34,7 +38,7 @@ Future<CameraYoloResult> processCameraYoloFrame({
       u: u,
       v: v,
     );
-    // Rotate before inference so YOLO sees upright objects, as on screen.
+    // Rotate before inference so models see upright objects, as on screen.
     final upright = orientPixels(
       rgb,
       width: width,
@@ -45,12 +49,14 @@ Future<CameraYoloResult> processCameraYoloFrame({
     );
     final outWidth = upright.width;
     final outHeight = upright.height;
-    final output = vision.detectYoloRgb(
+    final output = vision.inferRgb(
       upright.pixels,
       width: outWidth,
       height: outHeight,
-      confidence: confidence,
-      nms: nms,
+      task: images.toModelTask(operation),
+      backend: images.toBackend(runtime),
+      parameterA: parameterA,
+      parameterB: parameterB,
       modelPath: modelPath,
     );
     final image = img.Image(width: outWidth, height: outHeight);
@@ -70,7 +76,7 @@ Future<CameraYoloResult> processCameraYoloFrame({
     clock.stop();
     return CameraYoloResult(
       png: png,
-      metadata: output.metadata,
+      metadata: '${output.inferenceMs.round()} ms inference · ${output.metadata}',
       elapsedMs: clock.elapsedMilliseconds,
     );
   });

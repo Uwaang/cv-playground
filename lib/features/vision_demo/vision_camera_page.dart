@@ -14,6 +14,11 @@ import 'package:flutter_app/features/vision_demo/vision_camera_yolo_native.dart'
     as yolo;
 import 'package:flutter_app/features/vision_demo/vision_camera_yolo_result.dart';
 import 'package:flutter_app/features/vision_demo/vision_camera_yuv.dart';
+import 'package:flutter_app/features/vision_demo/vision_canny_processor_native.dart'
+    if (dart.library.js_interop) 'vision_canny_processor_web.dart'
+    as images;
+import 'package:flutter_app/features/vision_demo/vision_model_download.dart';
+import 'package:flutter_app/features/vision_demo/vision_models.dart';
 import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 
 /// Android-first proof of the live camera -> OpenCV native FFI path.
@@ -36,6 +41,8 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
   String? _error;
   String? _modelPath;
   String? _modelName;
+  String? _depthModelPath;
+  VisionRuntime _yoloRuntime = VisionRuntime.openCv;
   int _modelRevision = 0;
   bool _stagingModel = false;
   String _inferenceMetadata = '';
@@ -64,7 +71,11 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     VisionOperation.laplacian,
     VisionOperation.contours,
     VisionOperation.yolo,
+    VisionOperation.depth,
   ];
+
+  // Smaller than the still-image default, to keep live depth usable on a CPU.
+  static const _liveDepthInputSize = 252.0;
 
   @override
   void initState() {
@@ -164,18 +175,16 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
 
   /// Whether a finished frame still matches what the user is looking at.
   bool _isCurrent(int epoch, VisionOperation operation, int modelRevision) =>
-      mounted &&
-      epoch == _generation &&
-      !_paused &&
-      operation == _operation &&
-      (operation != VisionOperation.yolo || modelRevision == _modelRevision);
+      mounted && epoch == _generation && !_paused && operation == _operation && (!operation.needsModel || modelRevision == _modelRevision);
 
   void _onFrame(CameraImage frame, int epoch) {
     if (_processing || _paused || !mounted || epoch != _generation) return;
     final operation = _operation;
-    if (operation == VisionOperation.yolo && (_modelPath == null || _stagingModel)) return;
+    final modelPath = operation == VisionOperation.depth ? _depthModelPath : _modelPath;
+    if (operation.needsModel && modelPath == null) return;
+    if (operation == VisionOperation.yolo && _stagingModel) return;
     final now = _clock.elapsedMilliseconds;
-    if (now - _lastSubmitMs < (operation == VisionOperation.yolo ? 500 : 120)) {
+    if (now - _lastSubmitMs < (operation.needsModel ? 500 : 120)) {
       return;
     }
     if (frame.planes.isEmpty || frame.format.group != ImageFormatGroup.yuv420) {
@@ -184,10 +193,10 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
       }
       return;
     }
-    if (operation == VisionOperation.yolo && frame.planes.length != 3) {
+    if (operation.needsModel && frame.planes.length != 3) {
       if (_error == null) {
         setState(
-          () => _error = 'YOLO requires a 3-plane Android YUV420 camera frame.',
+          () => _error = 'Models require a 3-plane Android YUV420 camera frame.',
         );
       }
       return;
@@ -212,19 +221,23 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
     );
     final aspect = rotation % 180 == 0 ? width / height : height / width;
     final Future<CameraYoloResult> request;
-    if (operation == VisionOperation.yolo) {
+    if (operation.needsModel) {
       CameraYuvPlane snapshot(Plane p) => CameraYuvPlane(
         bytes: Uint8List.fromList(p.bytes),
         rowStride: p.bytesPerRow,
         pixelStride: p.bytesPerPixel ?? 1,
       );
-      request = yolo.processCameraYoloFrame(
+      request = yolo.processCameraModelFrame(
         width: width,
         height: height,
         y: snapshot(frame.planes[0]),
         u: snapshot(frame.planes[1]),
         v: snapshot(frame.planes[2]),
-        modelPath: _modelPath!,
+        modelPath: modelPath!,
+        operation: operation,
+        runtime: operation == VisionOperation.depth ? VisionRuntime.onnxRuntime : _yoloRuntime,
+        parameterA: operation == VisionOperation.depth ? _liveDepthInputSize : operation.defaultA,
+        parameterB: operation.defaultB,
         rotation: rotation,
         mirror: frontFacing,
       );
@@ -259,13 +272,13 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
               _processed = result.png;
               _processedAspect = aspect;
               _inferenceMetadata = result.metadata;
-              _inferenceMilliseconds = operation == VisionOperation.yolo ? result.elapsedMs : null;
+              _inferenceMilliseconds = operation.needsModel ? result.elapsedMs : null;
               _error = null;
             });
           })
           .catchError((Object error) {
             if (_isCurrent(epoch, operation, modelRevision)) {
-              setState(() => _error = 'OpenCV frame failed: $error');
+              setState(() => _error = 'Frame processing failed: $error');
             }
           })
           .whenComplete(() {
@@ -370,6 +383,30 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                   'Raw YOLOv8/YOLO11 640×640 ONNX on CPU; no model is bundled or uploaded.',
                 ),
                 if (_modelPath == null) const Text('Choose a model to start inference.'),
+                if (images.onnxRuntimeVersion != null)
+                  VisionRuntimeSelector(
+                    value: _yoloRuntime,
+                    onChanged: (runtime) => setState(() {
+                      // Drop a pending result of the previous runtime.
+                      _modelRevision++;
+                      _yoloRuntime = runtime;
+                    }),
+                  ),
+              ],
+              if (_operation == VisionOperation.depth) ...[
+                const SizedBox(height: 8),
+                if (images.onnxRuntimeVersion == null)
+                  const Text('This operation needs ONNX Runtime, which is not available on this device.')
+                else
+                  VisionModelDownload(
+                    model: depthAnythingV2Small,
+                    enabled: !_initializing,
+                    onChanged: (path) => setState(() {
+                      _modelRevision++;
+                      _depthModelPath = path;
+                      _processed = null;
+                    }),
+                  ),
               ],
               if (_initializing) const LinearProgressIndicator(),
               if (_error != null)
@@ -426,14 +463,14 @@ class _VisionCameraPageState extends State<VisionCameraPage> with WidgetsBinding
                         ),
                 ),
               ),
-              if (_operation == VisionOperation.yolo && _inferenceMilliseconds != null)
+              if (_operation.needsModel && _inferenceMilliseconds != null)
                 Text(
-                  'Inference + encode: ${_inferenceMilliseconds}ms · $_inferenceMetadata',
+                  'Whole frame: ${_inferenceMilliseconds}ms · $_inferenceMetadata',
                 ),
               const SizedBox(height: 8),
               const Text(
                 'The preview is direct from the camera; the result is sampled OpenCV output '
-                '(grayscale, or color boxes for YOLO). '
+                '(grayscale, color boxes for YOLO, or a depth color map). '
                 'This is a correctness-first CPU pipeline, not a 30 FPS production renderer.',
               ),
             ],

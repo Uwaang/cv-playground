@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_app/features/vision_demo/canny_result.dart';
+import 'package:flutter_app/features/vision_demo/vision_models.dart';
 import 'package:flutter_app/features/vision_demo/vision_operations.dart';
 import 'package:flutter_app/features/vision_demo/vision_pixels.dart';
 import 'package:image/image.dart' as img;
@@ -11,6 +12,17 @@ import 'package:vision_engine/vision_engine.dart' as vision;
 
 bool get isNativeCannySupported => true;
 bool get isNativeVisionSupported => true;
+
+/// Null on platforms without a bundled ONNX Runtime.
+String? get onnxRuntimeVersion => vision.onnxRuntimeVersion;
+
+vision.VisionBackend toBackend(VisionRuntime runtime) => vision.VisionBackend.values.byName(runtime.name);
+
+vision.VisionModelTask toModelTask(VisionOperation operation) => switch (operation) {
+  VisionOperation.yolo => vision.VisionModelTask.yolo,
+  VisionOperation.depth => vision.VisionModelTask.depth,
+  _ => throw ArgumentError.value(operation, 'operation', 'does not use a model'),
+};
 
 /// Stage local model weights for mobile file pickers that return content URIs.
 Future<String> stageOnnxModel(Uint8List bytes) async {
@@ -31,6 +43,7 @@ Future<VisionResult> runVision(
   required double parameterB,
   Uint8List? secondImage,
   String? modelPath,
+  VisionRuntime runtime = VisionRuntime.openCv,
 }) {
   return Isolate.run(
     () => _processImage(
@@ -40,8 +53,29 @@ Future<VisionResult> runVision(
       parameterB,
       secondImage,
       modelPath,
+      runtime,
     ),
   );
+}
+
+/// Latency and output difference of both CPU runtimes for the same model.
+Future<String> compareRuntimes(
+  Uint8List encodedImage, {
+  required VisionOperation operation,
+  required double parameterA,
+  required String modelPath,
+}) {
+  return Isolate.run(() {
+    final image = _decodeInput(encodedImage);
+    return vision.compareBackends(
+      toRgb888(image),
+      width: image.width,
+      height: image.height,
+      task: toModelTask(operation),
+      modelPath: modelPath,
+      parameterA: parameterA,
+    );
+  });
 }
 
 Future<CannyResult> runCanny(
@@ -63,6 +97,24 @@ Future<CannyResult> runCanny(
   );
 }
 
+/// Upright input limited to 1024 pixels on the longest side.
+img.Image _decodeInput(Uint8List encoded) {
+  final decoded = img.decodeImage(encoded);
+  if (decoded == null) {
+    throw const FormatException('Could not decode image as PNG or JPEG.');
+  }
+  final upright = img.bakeOrientation(decoded);
+  const maxDimension = 1024;
+  final longest = upright.width > upright.height ? upright.width : upright.height;
+  if (longest <= maxDimension) return upright;
+  final scale = maxDimension / longest;
+  return img.copyResize(
+    upright,
+    width: (upright.width * scale).round().clamp(1, maxDimension),
+    height: (upright.height * scale).round().clamp(1, maxDimension),
+  );
+}
+
 VisionResult _processImage(
   Uint8List encoded,
   VisionOperation operation,
@@ -70,20 +122,12 @@ VisionResult _processImage(
   double b,
   Uint8List? secondImage,
   String? modelPath,
+  VisionRuntime runtime,
 ) {
-  final decoded = img.decodeImage(encoded);
-  if (decoded == null) {
-    throw const FormatException('Could not decode image as PNG or JPEG.');
-  }
-
-  final upright = img.bakeOrientation(decoded);
-  const maxDimension = 1024;
-  final longest = upright.width > upright.height ? upright.width : upright.height;
-  final scale = longest > maxDimension ? maxDimension / longest : 1.0;
-  final width = (upright.width * scale).round().clamp(1, maxDimension);
-  final height = (upright.height * scale).round().clamp(1, maxDimension);
-  final image = scale < 1.0 ? img.copyResize(upright, width: width, height: height) : upright;
-  final useColor = operation == VisionOperation.yolo;
+  final image = _decodeInput(encoded);
+  final width = image.width;
+  final height = image.height;
+  final useColor = operation.needsModel;
   final grayscale = useColor ? null : _toGray(image);
 
   Uint8List? second;
@@ -97,13 +141,15 @@ VisionResult _processImage(
   }
 
   final nativeResult = useColor
-      ? vision.detectYoloRgb(
+      ? vision.inferRgb(
           toRgb888(image),
           width: width,
           height: height,
-          confidence: a,
-          nms: b,
+          task: toModelTask(operation),
+          backend: toBackend(runtime),
           modelPath: modelPath!,
+          parameterA: a,
+          parameterB: b,
         )
       : vision.processGray(
           grayscale!,
@@ -139,7 +185,9 @@ VisionResult _processImage(
     width: width,
     height: height,
     openCvVersion: vision.openCvVersion,
-    metadata: nativeResult.metadata,
+    metadata: nativeResult is vision.VisionInferenceResult
+        ? '${runtime.label} · ${nativeResult.inferenceMs.round()} ms inference\n${nativeResult.metadata}'
+        : nativeResult.metadata,
   );
 }
 
