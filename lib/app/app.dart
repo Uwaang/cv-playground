@@ -61,7 +61,7 @@ class App extends ConsumerWidget {
     final themeProvider = ref.watch(themeModeProvider);
 
     return MaterialApp.router(
-      title: 'Flutter Template',
+      title: 'CV Playground',
       theme: AppTheme.getThemeData(brightness: Brightness.light),
       darkTheme: AppTheme.getThemeData(brightness: Brightness.dark),
       themeMode: themeProvider.value ?? ThemeMode.system,
