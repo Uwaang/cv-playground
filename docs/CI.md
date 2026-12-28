@@ -105,7 +105,9 @@ compiles on all processors (`parallelUseAllProcessors` in the hook), and caches
 commit plus the native engine's CMake, C++ and FFI hook inputs. The isolated
 `Native Vision Engine` workflow remains the authoritative native ABI/C++
 smoke test on five target platforms. Do not substitute a test-only stub
-engine or silently skip Flutter tests to bypass native compilation.
+engine or silently skip Flutter tests to bypass native compilation. Each platform
+build also runs `tool/check_native_libraries.py`, which fails when the packaged app
+lacks the vision engine or, where supported, ONNX Runtime.
 
 ## Android app updates without Google Play — Obtainium
 

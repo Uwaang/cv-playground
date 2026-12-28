@@ -5,6 +5,7 @@
 - Add ONNX Runtime 1.32.0 (CPU) next to OpenCV DNN. YOLO can use either; **Compare runtimes** reports speed and output difference on the image screen.
 - Show the runtime's own message when a model cannot be loaded or run.
 - New app icon and splash screen; the name is CV Playground on every platform.
+- Linux and Windows apps now contain the native libraries. Earlier desktop CI builds lacked them, so their image processing could not work.
 - GPU and NPU acceleration is not part of this release. Details: [Model runtimes](VISION_ENGINE.md#model-runtimes).
 
 ## Acceptance / risks
