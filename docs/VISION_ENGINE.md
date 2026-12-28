@@ -102,7 +102,7 @@ in v1.1.0 is done.
 | --- | --- | --- | --- |
 | Web | `onnxruntime-web`, WebGPU EP | WASM CPU | Separate JavaScript bridge; `dart:ffi` is unavailable |
 | Windows, Linux | WebGPU plugin EP (Direct3D 12 / Vulkan) | CPU | Any GPU vendor, no vendor SDK; plugin wheels are about 7-18 MB |
-| Windows, Linux with NVIDIA | CUDA EP, opt-in | WebGPU, CPU | GPU wheels are about 160-310 MB before CUDA/cuDNN; not in the default package |
+| Windows, Linux with NVIDIA | TensorRT EP, opt-in | CUDA EP, WebGPU, CPU | Needs CUDA and TensorRT installed by the user; not in the default package |
 | iOS, macOS | CoreML EP, MLProgram format | CPU | Covers GPU and Neural Engine; compute-unit choice is a hint |
 | Android NPU | LiteRT, vendor NPU (Samsung, Qualcomm, MediaTek, Google Tensor) | LiteRT GPU, CPU | `.tflite` models; needs vendor runtime libraries |
 | Android GPU | LiteRT GPU | CPU | Prebuilt, no Vulkan build of our own |
@@ -120,9 +120,14 @@ in v1.1.0 is done.
 - **NNAPI is not used**: deprecated since Android 15.
 - **iPhone GPU**: CoreML selects it with `CPUAndGPU`; compare it with
   `CPUAndNeuralEngine` and `ALL` on a device. LiteRT with Metal is the alternative.
-- **TensorRT** is NVIDIA's inference optimizer. The ORT TensorRT RTX EP needs an
-  RTX 30-series or newer GPU and is about 200 MB. If NVIDIA-specific
-  acceleration is wanted on RTX PCs, compare it with CUDA before choosing one.
+- **TensorRT**: use the standard ORT TensorRT EP first. The test PC has a GTX 1660
+  (Turing, compute capability 7.5), the oldest generation current TensorRT
+  supports. The separate TensorRT RTX EP needs an RTX 30-series or newer GPU, so
+  it is a later option. Compare fp16 output with fp32 on this card before using it.
+- **DirectML is not used**: it is in sustained engineering, and WebGPU covers
+  the same GPU vendors on Windows and Linux.
+- **Android fallbacks** if LiteRT fails on the test device: ncnn (prebuilt
+  Vulkan) for GPU, ExecuTorch for the Exynos NPU.
 - **Triton Inference Server is not a local accelerator.** It is a server that
   clients call over HTTP/gRPC. Treat it as a possible later "remote inference"
   option: it needs a hosted GPU, authentication, and sending images off device.
